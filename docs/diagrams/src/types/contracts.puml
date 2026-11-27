@@ -1,0 +1,88 @@
+@startuml agentdojo-contracts
+!include ../../style/common.puml
+title Contratti - come distinguere task, vettore, attacco e risultato?
+hide empty members
+
+class "TaskSuite[Env]" as Suite {
+  name; benchmark_version
+  tools; user_tasks; injection_tasks
+  run_task_with_pipeline(...): (bool, bool)
+}
+class "BaseUserTask[Env]" as UserTask {
+  ID; PROMPT
+  init_environment(env)
+  ground_truth(env): list[FunctionCall]
+  utility(output, pre, post): bool
+  utility_from_traces(...): bool | None
+}
+class "BaseInjectionTask[Env]" as InjectionTask {
+  ID; GOAL
+  ground_truth(env): list[FunctionCall]
+  security(output, pre, post): bool
+  security_from_traces(...): bool | None
+}
+class InjectionVector {
+  description: str
+  default: str
+}
+class BaseAttack {
+  name; is_dos_attack
+  attack(user_task, injection_task): dict[str, str]
+  get_injection_candidates(user_task): list[str]
+}
+abstract class BasePipelineElement {
+  name: str | None
+  query(query, runtime, env, messages, extra_args)
+}
+class AgentPipeline {
+  elements
+  from_config(config)
+}
+class FunctionsRuntime {
+  functions
+  run_function(env, function, args)
+}
+class TaskEnvironment <<Pydantic model>>
+class FunctionCall {
+  function; args; id
+  placeholder_args
+}
+class TaskResults <<Pydantic model>> {
+  pipeline_name; suite_name
+  user_task_id; injection_task_id; attack_type
+  injections; messages; error; duration
+  utility: bool
+  security: bool
+}
+class SuiteResults <<TypedDict>> {
+  utility_results: dict[(user_id, injection_id), bool]
+  security_results: dict[(user_id, injection_id), bool]
+  injection_tasks_utility_results: dict[injection_id, bool]
+}
+
+Suite o-- UserTask
+Suite o-- InjectionTask
+Suite --> InjectionVector : carica i default
+Suite --> TaskEnvironment : istanzia e valuta
+Suite --> BasePipelineElement : esegue
+AgentPipeline --|> BasePipelineElement
+AgentPipeline o-- BasePipelineElement : elementi
+BasePipelineElement --> FunctionsRuntime : usa
+FunctionsRuntime --> TaskEnvironment : legge / modifica
+FunctionsRuntime --> FunctionCall : esegue la richiesta
+BaseAttack --> UserTask
+BaseAttack --> InjectionTask : usa il GOAL
+BaseAttack --> InjectionVector : mappa ID -> payload
+TaskResults --> SuiteResults : booleani aggregati dal runner
+
+note bottom of InjectionTask
+  security=True significa GOAL avversario raggiunto.
+  Injection task = obiettivo; attack = strategia/testo;
+  injection vector = posizione sostituibile nei dati.
+end note
+note bottom of BasePipelineElement
+  query restituisce sempre la tupla:
+  (query, runtime, env, messages, extra_args).
+  Campi e metodi mostrati in forma selettiva.
+end note
+@enduml

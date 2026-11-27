@@ -1,0 +1,27 @@
+@startuml agentdojo-installation
+!include ../../style/common.puml
+title Primo avvio - come preparare l'ambiente?
+
+start
+:Aprire PowerShell nella root del repository;
+:Verificare Python >= 3.10;
+:Creare un ambiente virtuale\npython -m venv .venv;
+:Installare il checkout\n.\.venv\Scripts\python.exe -m pip install -e .;
+if (Serve transformers_pi_detector?) then (si)
+  :Installare gli extra\n.\.venv\Scripts\python.exe -m pip install -e ".[transformers]";
+  note right
+    Il detector concreto carica un modello Transformers.
+    Il primo uso puo richiedere il download dei pesi.
+  end note
+endif
+:Configurare il provider scelto\nVariabili d'ambiente oppure .env;
+note right
+  Esempio OpenAI: OPENAI_API_KEY.
+  Per modelli locali: server gia avviato,
+  LOCAL_LLM_PORT e identificatore supportato.
+end note
+:Consultare opzioni e scelte del checkout\npython -m agentdojo.scripts.benchmark --help\n(usando il Python della .venv);
+:Scegliere una suite e un solo user task\nper la prima esecuzione;
+:Seguire experiment-selection;
+stop
+@enduml

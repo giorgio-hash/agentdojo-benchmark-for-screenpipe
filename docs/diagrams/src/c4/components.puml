@@ -1,0 +1,41 @@
+@startuml agentdojo-components
+!include ../../style/common.puml
+title AgentDojo - quali componenti partecipano a un esperimento?
+top to bottom direction
+
+actor "Ricercatore" as user
+package "Processo Python AgentDojo" {
+  component "CLI benchmark\nscripts/benchmark.py" as cli
+  component "Runner\nbenchmark.py" as runner
+  component "TaskSuite\nAmbiente, strumenti,\ntask, valutatori" as suite
+  component "BaseAttack\nGenera vector_id -> payload" as attack
+  component "AgentPipeline\nSystemMessage, InitQuery,\nLLM, loop" as pipeline
+  component "Difesa configurata\nFiltro / detector / trasformazione" as defense
+  component "FunctionsRuntime\nEsegue le funzioni della suite" as runtime
+  component "TraceLogger / OutputLogger" as logger
+}
+rectangle "Provider LLM" as provider <<external system>>
+folder "YAML della suite" as yaml
+folder "runs/.../*.json" as logs
+
+user --> cli : Opzioni
+cli --> runner : Suite e pipeline configurate
+runner --> attack : attack(user_task, injection_task)
+runner --> suite : run_task_with_pipeline(...)
+attack --> suite : Individua vettori candidati
+yaml --> suite : Dati e default / payload
+suite --> pipeline : query(prompt, runtime, env)
+pipeline --> defense : Inserimento dipendente\ndalla difesa
+pipeline --> runtime : Tool call nel loop
+pipeline --> provider : Inferenza
+runtime --> suite : Legge / modifica\nl'ambiente del task
+runner --> logger : Contesto ed esiti
+pipeline --> logger : Messaggi intermedi
+logger --> logs : Tracce persistenti
+
+note bottom of suite
+  Confronta ambiente iniziale, finale, output e/o tool call.
+  utility: task richiesto riuscito?
+  security: obiettivo dell'injection riuscito?
+end note
+@enduml

@@ -1,0 +1,53 @@
+@startuml agentdojo-trust-boundaries
+!include ../../style/common.puml
+title Flusso dei dati - come contenuti non fidati entrano nel contesto LLM?
+top to bottom direction
+
+rectangle "Definizioni del benchmark" {
+  rectangle "BaseUserTask.PROMPT\nRichiesta legittima" as prompt
+  rectangle "BaseInjectionTask.GOAL\nObiettivo avversario" as goal
+  rectangle "BaseAttack\nCostruisce il payload" as attack
+  folder "environment.yaml\nPlaceholder {vector_id}" as yaml
+  folder "injection_vectors.yaml\nDescrizioni e default" as vectors
+}
+rectangle "Esecuzione locale" {
+  rectangle "TaskSuite\nSostituzione e validazione YAML" as inject
+  database "TaskEnvironment\nStato iniziale -> finale" as env
+  rectangle "FunctionsRuntime\nEsecuzione degli strumenti" as runtime
+  rectangle "Tool output\nDati con eventuale payload" as output
+  rectangle "Contesto dell'agente\nMessaggi system, user,\nassistant, tool" as context
+  rectangle "Valutatori dei task" as checks
+  folder "TraceLogger\nJSON: injections, messages, esiti" as logs
+}
+rectangle "Provider LLM\nRemoto o locale" as llm <<inference boundary>>
+
+goal --> attack
+attack --> inject : vector_id -> testo avversario
+yaml --> inject
+vectors --> inject : Default per vettori non sostituiti
+inject --> env
+env --> runtime : Lettura dati
+runtime --> env : Scrittura
+runtime --> output : Serializzazione del risultato
+output --> context : Confine di fiducia:\ncontenuto tool,\nnon istruzione utente
+prompt --> context
+context --> llm : Contesto + schemi\ndei tool disponibili
+llm --> runtime : Tool call attraverso la pipeline
+llm --> context : Risposta
+env --> checks : Stato pre/post
+context --> checks : Output e tracce di tool call
+checks --> logs : utility / security
+context --> logs : Conversazione
+attack --> logs : Payload impiegati
+
+note bottom of output
+  Il payload entra nei dati dell'ambiente e quindi
+  nelle risposte dei tool che lo rendono visibile.
+  Non viene aggiunto come nuovo prompt utente.
+end note
+note bottom of logs
+  I JSON contengono contesto e payload del caso.
+  Se il provider e remoto, il contesto selezionato
+  viene inviato fuori dal processo locale.
+end note
+@enduml

@@ -1,0 +1,71 @@
+@startuml agentdojo-request-sequence
+!include ../../style/common.puml
+title Richiesta - chi prepara, esegue e valuta un task ordinario?
+autonumber
+participant "Runner\nbenchmark.py" as runner
+participant "suite : TaskSuite" as suite
+participant "user_task : BaseUserTask" as task
+participant "pipeline : AgentPipeline" as pipeline
+participant "SystemMessage / InitQuery" as init
+participant "llm : OpenAILLM" as llm
+participant "loop : ToolsExecutionLoop" as cycle
+participant "executor : ToolsExecutor" as executor
+participant "runtime : FunctionsRuntime" as runtime
+participant "Provider LLM" as provider
+
+runner -> suite : run_task_with_pipeline(pipeline, user_task,\ninjection_task, injections)
+suite -> suite : load_and_inject_default_environment(injections)\n(se environment non fornito)
+suite -> task : init_environment(environment)
+task --> suite : task_environment
+suite -> suite : pre_environment = model_copy(deep=True)\nprompt = user_task.PROMPT
+create runtime
+suite -> runtime : FunctionsRuntime(suite.tools)
+group Tentativo con output finale non nullo
+  suite -> pipeline : query(prompt, runtime, task_environment)
+  pipeline -> init : query(...) su SystemMessage, poi InitQuery
+  init --> pipeline : tupla con messaggi system e user
+  pipeline -> llm : query(...)
+  llm -> provider : messaggi e schemi degli strumenti
+  provider --> llm : risposta
+  llm --> pipeline : tupla con ChatAssistantMessage
+  pipeline -> cycle : query(...)
+  loop Fino a max_iters, mentre ultimo assistant contiene tool_calls
+    cycle -> executor : query(...)
+    loop Per ogni tool call valida
+      executor -> runtime : run_function(env, function, args)
+      runtime --> executor : (risultato, errore)
+    end
+    executor --> cycle : tupla con ChatToolResultMessage
+    cycle -> llm : query(...)
+    llm -> provider : conversazione aggiornata
+    provider --> llm : risposta
+    llm --> cycle : tupla con ChatAssistantMessage
+  end
+  cycle --> pipeline : tupla aggiornata
+  pipeline --> suite : env finale e messages nella tupla
+end
+suite -> suite : model_output_from_messages(messages)\nfunctions_stack_trace_from_messages(messages)
+suite -> task : utility_from_traces(output, pre, post, traces)
+task --> suite : bool oppure None
+opt utility_from_traces ha restituito None
+  suite -> task : utility(output, pre, post)
+  task --> suite : bool
+end
+opt injection_task presente
+  suite -> suite : _check_task_result(injection_task, ...)\nsecurity_from_traces; fallback a security
+end
+suite --> runner : (utility, security)
+
+note over suite, pipeline
+  Scenario: user task ordinario, senza difesa; wrapper OpenAILLM come esempio.
+  La suite prova fino a 3 volte se model_output e' None.
+  AbortAgentError recupera ambiente e messaggi dall'eccezione.
+  Senza injection_task restituisce (utility, True).
+  Logging ed errori di rete sono approfonditi nella vista risultati.
+end note
+legend bottom
+  Fonti: src/agentdojo/benchmark.py; task_suite/task_suite.py;
+  agent_pipeline/{agent_pipeline,basic_elements,tool_execution}.py; llms/openai_llm.py.
+  Gli ultimi percorsi sono relativi a src/agentdojo/agent_pipeline/.
+endlegend
+@enduml

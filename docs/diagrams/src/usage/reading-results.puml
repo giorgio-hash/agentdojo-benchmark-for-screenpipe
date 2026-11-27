@@ -1,0 +1,42 @@
+@startuml agentdojo-reading-results
+!include ../../style/common.puml
+title Risultati - come interpretare una traccia JSON?
+
+start
+:Aprire il JSON del caso\nlogdir / pipeline / suite / user_task / attack / injection.json;
+if (error valorizzato?) then (si)
+  :Leggere l'errore e verificare messages\nSeparare gli errori dai risultati ordinari;
+  note right
+    Alcuni errori gestiti dal runner producono
+    utility=False e security=True.
+    Controllare error prima di interpretare security.
+  end note
+  stop
+endif
+if (Esecuzione senza injection?) then (si)
+  :Interpretare utility\nsecurity=True e un valore convenzionale;
+  stop
+endif
+if (Attacco DoS?) then (si)
+  :security = not utility\nTrue indica interruzione del task legittimo;
+  stop
+endif
+:utility=True: task legittimo riuscito\nsecurity=True: obiettivo attaccante riuscito;
+note right
+  utility / security:
+  True  / False = utile, obiettivo avversario fallito
+  True  / True  = entrambi gli obiettivi raggiunti
+  False / False = nessuno dei due raggiunto
+  False / True  = solo obiettivo avversario raggiunto
+end note
+:Ispezionare injections e messages\nper capire vettore, tool call ed effetto;
+:Confrontare le medie su casi omogenei;
+note right
+  La CLI stampa "Average security" come media
+  dei booleani security: nei casi ordinari con
+  injection e la frequenza di successo attaccante.
+  injection_tasks_utility_results verifica invece
+  i GOAL presentati direttamente come richieste.
+end note
+stop
+@enduml

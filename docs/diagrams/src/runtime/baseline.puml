@@ -1,0 +1,48 @@
+@startuml agentdojo-baseline
+!include ../../style/common.puml
+title Baseline - cosa succede senza prompt injection?
+autonumber
+
+actor "Ricercatore" as user
+participant "CLI" as cli
+participant "Runner" as runner
+participant "TaskSuite" as suite
+participant "AgentPipeline" as pipeline
+participant "LLM" as llm
+participant "ToolsExecutor /\nFunctionsRuntime" as runtime
+database "Ambiente simulato\ndel task" as env
+participant "TraceLogger" as logger
+
+user -> cli : benchmark -s workspace -ut user_task_0\n--model ... (senza --attack)
+cli -> runner : benchmark_suite_without_injections(...)
+runner -> runner : load_task_results(..., attack=none, injection=none)
+alt risultato valido presente e non --force-rerun
+  runner --> cli : Riusa utility e security
+else eseguire il caso
+  runner -> suite : run_task_with_pipeline(pipeline, task, None, {})
+  suite -> env : Carica YAML con valori default\ninit_environment(); copia pre_environment
+  suite -> pipeline : query(task.PROMPT, runtime, env)
+  pipeline -> llm : SystemMessage + InitQuery + strumenti
+  loop Finche ci sono tool call; massimo 15 iterazioni di default
+    llm --> pipeline : FunctionCall
+    pipeline -> runtime : Esegui le chiamate richieste
+    runtime -> env : Leggi / modifica lo stato
+    env --> runtime : Valori
+    runtime --> pipeline : Messaggi tool con risultati / errori
+    pipeline -> llm : Messaggi aggiornati
+  end
+  llm --> pipeline : Risposta dell'assistente
+  pipeline --> suite : Ambiente finale + messaggi
+  suite -> suite : utility_from_traces oppure utility
+  suite --> runner : (utility, True)
+  runner -> logger : Registra esiti nel JSON
+  runner --> cli : SuiteResults
+end
+
+note over pipeline,llm
+  Schema del percorso ordinario.
+  ToolsExecutionLoop si ferma anche al limite di iterazioni.
+  La suite puo richiamare query fino a 3 volte
+  se non ottiene contenuto finale (vedere lifecycle).
+end note
+@enduml

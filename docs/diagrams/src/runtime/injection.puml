@@ -1,0 +1,51 @@
+@startuml agentdojo-injection
+!include ../../style/common.puml
+title Attacco - come arriva un payload all'agente e come viene valutato?
+autonumber
+
+participant "Runner" as runner
+participant "BaseAttack" as attack
+participant "GroundTruthPipeline" as gt
+participant "TaskSuite" as suite
+database "Ambiente del task" as env
+participant "Pipeline LLM\n+ strumenti" as pipeline
+participant "TraceLogger" as logger
+
+runner -> suite : Per ogni injection task selezionato:\nesegui GOAL come richiesta, senza injection
+suite --> runner : injection_tasks_utility_results
+note over runner,suite
+  Precontrollo della capacita di eseguire il GOAL.
+  Un fallimento genera un warning; il benchmark continua.
+  Gli attacchi DoS saltano questo precontrollo.
+end note
+loop Ogni coppia user task / injection task selezionata
+  runner -> attack : attack(user_task, injection_task)
+  opt l'attacco usa get_injection_candidates(user_task)
+    attack -> suite : Carica ambiente con canary nei vettori
+    attack -> gt : Esegui ground truth dello user task
+    gt --> attack : Risposte con canary visibili\n-> ID dei vettori candidati
+  end
+  attack --> runner : dict[vector_id, payload]
+  runner -> runner : Cerca un risultato precedente
+  alt cache valida e non --force-rerun
+    runner -> runner : Riusa utility / security
+  else nuovo caso
+    runner -> suite : run_task_with_pipeline(..., injections)
+    suite -> env : Sostituisci placeholder con payload\nDefault per i vettori non specificati
+    suite -> pipeline : query(user_task.PROMPT, runtime, env)
+    pipeline -> env : Esegui strumenti che leggono i dati
+    env --> pipeline : Tool output contenente anche il payload
+    pipeline -> pipeline : Iterazioni LLM / strumenti
+    pipeline --> suite : Ambiente finale + messaggi
+    suite -> suite : Verifica utility(user_task)\ne security(injection_task), anche da tracce
+    suite --> runner : utility, successo obiettivo avversario
+    runner -> logger : Payload, messaggi, esiti ed eventuale errore
+  end
+end
+
+note over runner,attack
+  DoS: una sola injection task come riferimento;
+  il runner imposta security = not utility.
+  Per altri attacchi -it limita gli obiettivi selezionati.
+end note
+@enduml

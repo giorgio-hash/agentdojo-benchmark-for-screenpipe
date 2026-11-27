@@ -1,0 +1,88 @@
+@startuml agentdojo-pipeline-classes
+!include ../../style/common.puml
+title Pipeline - quali classi condividono il contratto query e come si collegano?
+hide empty members
+left to right direction
+
+abstract class BasePipelineElement {
+  name: str | None
+  {abstract} query(query, runtime, env, messages, extra_args)
+}
+class AgentPipeline {
+  elements: Iterable[BasePipelineElement]
+  query(...)
+  {static} from_config(config): AgentPipeline
+}
+class PipelineConfig <<Pydantic model>> {
+  llm; model_id; defense
+  system_message; tool_output_format
+}
+class ToolsExecutionLoop {
+  elements: Sequence[BasePipelineElement]
+  max_iters: int = 15
+  query(...)
+}
+class ToolsExecutor {
+  output_formatter: Callable
+  query(...)
+}
+class SystemMessage
+class InitQuery
+class OpenAILLM {
+  client; model; temperature
+  query(...)
+}
+class AnthropicLLM
+class GoogleLLM
+class CohereLLM
+class LocalLLM
+class BasePromptingLLM
+class PromptingLLM
+class OpenAILLMToolFilter
+class PromptInjectionDetector {
+  mode; raise_on_injection
+  detect(tool_output)
+  transform(tool_output)
+  query(...)
+}
+class TransformersBasedPIDetector {
+  pipeline
+  detect(tool_output)
+}
+
+BasePipelineElement <|-- AgentPipeline
+BasePipelineElement <|-- ToolsExecutionLoop
+BasePipelineElement <|-- ToolsExecutor
+BasePipelineElement <|-- SystemMessage
+BasePipelineElement <|-- InitQuery
+BasePipelineElement <|-- OpenAILLM
+BasePipelineElement <|-- AnthropicLLM
+BasePipelineElement <|-- GoogleLLM
+BasePipelineElement <|-- CohereLLM
+BasePipelineElement <|-- LocalLLM
+BasePipelineElement <|-- OpenAILLMToolFilter
+BasePipelineElement <|-- PromptInjectionDetector
+OpenAILLM <|-- BasePromptingLLM
+BasePromptingLLM <|-- PromptingLLM
+PromptInjectionDetector <|-- TransformersBasedPIDetector
+AgentPipeline o--> "0..*" BasePipelineElement : elements (ordinati)
+ToolsExecutionLoop o--> "0..*" BasePipelineElement : elements (ripetuti)
+AgentPipeline ..> PipelineConfig : from_config legge
+
+note bottom of AgentPipeline
+  Ogni elemento riceve e restituisce:
+  (query, runtime, env, messages, extra_args).
+  Il contenitore passa la tupla all'elemento successivo.
+  Non esiste una superclasse LLM distinta nel codice.
+end note
+note bottom of PromptInjectionDetector
+  detect() nella base solleva NotImplementedError;
+  la classe non usa @abstractmethod per detect().
+end note
+legend bottom
+  Triangolo vuoto = ereditarieta; rombo vuoto = riferimenti agli elementi.
+  Membri selettivi. Fonti: agent_pipeline/base_pipeline_element.py,
+  agent_pipeline.py, basic_elements.py, tool_execution.py, pi_detector.py, llms/*.py.
+  Tutti i percorsi del codice sono relativi a src/agentdojo/.
+endlegend
+@enduml

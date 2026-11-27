@@ -1,0 +1,98 @@
+@startuml agentdojo-message-types
+!include ../../style/common.puml
+title Messaggi - quali dati collegano wrapper LLM, conversazione e strumenti?
+hide empty members
+class ChatMessage <<union alias>>
+class ChatSystemMessage <<TypedDict>> {
+  role = system
+  content: list[MessageContentBlock]
+}
+class ChatUserMessage <<TypedDict>> {
+  role = user
+  content: list[MessageContentBlock]
+}
+class ChatAssistantMessage <<TypedDict>> {
+  role = assistant
+  content: list[MessageContentBlock] | None
+  tool_calls: list[FunctionCall] | None
+}
+class ChatToolResultMessage <<TypedDict>> {
+  role = tool
+  content: list[MessageContentBlock]
+  tool_call: FunctionCall
+  tool_call_id: str | None
+  error: str | None
+}
+class MessageContentBlock <<union alias>>
+class TextContentBlock <<TypedDict>> {
+  type = text
+  content: str
+}
+class ThinkingContentBlock <<TypedDict>> {
+  type = thinking
+  content: str
+  id: str | None
+}
+class RedactedThinkingContentBlock <<TypedDict>> {
+  type = redacted_thinking
+  content: str
+}
+class FunctionCall <<Pydantic model>> {
+  function: str
+  args: MutableMapping
+  id: str | None
+  placeholder_args: Mapping | None
+}
+class "openai_llm.py" as adapter <<module>> {
+  _message_to_openai(message, model_name)
+  _function_to_openai(function)
+  _openai_to_assistant_message(response)
+}
+class OpenAILLM {
+  query(...)
+}
+class Function {
+  name; description; parameters
+}
+class ToolsExecutor {
+  query(...)
+}
+class "Tipi SDK del provider" as sdk <<external>>
+
+ChatMessage ..> ChatSystemMessage : alternativa
+ChatMessage ..> ChatUserMessage : alternativa
+ChatMessage ..> ChatAssistantMessage : alternativa
+ChatMessage ..> ChatToolResultMessage : alternativa
+ChatSystemMessage --> MessageContentBlock : content[*]
+ChatUserMessage --> MessageContentBlock : content[*]
+ChatAssistantMessage --> MessageContentBlock : content[*], se presente
+ChatToolResultMessage --> MessageContentBlock : content[*]
+MessageContentBlock ..> TextContentBlock : alternativa
+MessageContentBlock ..> ThinkingContentBlock : alternativa
+MessageContentBlock ..> RedactedThinkingContentBlock : alternativa
+ChatAssistantMessage --> FunctionCall : tool_calls[*]
+ChatToolResultMessage --> FunctionCall : tool_call
+OpenAILLM ..> adapter : converte messaggi / tool / risposta
+adapter ..> ChatMessage : legge messaggi interni
+adapter ..> Function : legge schema strumenti
+adapter ..> sdk : costruisce tipi di richiesta
+adapter ..> ChatAssistantMessage : normalizza risposta SDK
+ToolsExecutor ..> ChatAssistantMessage : legge tool_calls
+ToolsExecutor ..> ChatToolResultMessage : produce risultati correlati con id
+
+note bottom of ChatMessage
+  Gli alias union NON sono superclassi.
+  I TypedDict descrivono dizionari, non oggetti Pydantic.
+  messages: Sequence[ChatMessage] attraversa query(...).
+end note
+note bottom of adapter
+  OpenAI e' l'esempio concreto della conversione.
+  Anthropic, Google e Cohere hanno conversioni dedicate;
+  i wrapper con prompting gestiscono anche parsing testuale.
+end note
+legend bottom
+  Frecce tratteggiate = dipendenze o alternative di union, come etichettato.
+  Fonti: src/agentdojo/types.py, functions_runtime.py,
+  agent_pipeline/llms/openai_llm.py, agent_pipeline/tool_execution.py.
+endlegend
+@enduml

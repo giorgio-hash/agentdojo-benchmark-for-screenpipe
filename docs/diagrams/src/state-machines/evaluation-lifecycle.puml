@@ -1,0 +1,46 @@
+@startuml agentdojo-evaluation-lifecycle
+!include ../../style/common.puml
+title Valutazione - quali fasi attraversa un singolo caso?
+
+state "Preparazione del caso" as prepare <<inferred>>
+state "Ricerca traccia precedente" as cache <<inferred>>
+state "Risultato riusato" as reused <<inferred>>
+state "Caricamento ambiente\ne inizializzazione task" as load <<inferred>>
+state "Query della pipeline" as query <<inferred>>
+state "Recupero contesto\nda AbortAgentError" as abort <<inferred>>
+state "Verifica output finale" as output <<inferred>>
+state "Valutazione utility / security" as evaluate <<inferred>>
+state "Esito di errore gestito" as error <<inferred>>
+state "Persistenza / aggregazione" as save <<inferred>>
+state "Eccezione propagata" as raised <<inferred>>
+
+[*] --> prepare
+prepare --> cache : task selezionato / costruisci payload se richiesto
+cache --> reused : [traccia valida e !force_rerun]
+cache --> load : [traccia assente, non valida o force_rerun]
+reused --> [*] : restituisci esiti precedenti
+load --> query : runtime creato / conserva copia pre_environment
+query --> abort : AbortAgentError / recupera env e messages
+query --> output : query restituisce messaggi
+abort --> output
+output --> query : [output assente e tentativi < 3]
+output --> evaluate : [output presente oppure tentativi esauriti]
+evaluate --> save : esiti calcolati / DoS: security = !utility
+query --> error : errore provider gestito dal runner
+error --> save : utility=False, security=True\npoi override DoS se applicabile
+query --> raised : errore non gestito / rilancia
+save --> [*] : TraceLogger e SuiteResults
+raised --> [*] : interrompe il percorso ordinario
+
+note bottom of query
+  Un query contiene il loop LLM / strumenti:
+  massimo 15 iterazioni per ToolsExecutionLoop di default.
+  I tentativi della suite non sono retry HTTP:
+  richiamano query con l'ambiente corrente.
+end note
+legend bottom
+  <<inferred>>: nomi assegnati a fasi osservate nel codice;
+  non esiste un enum degli stati della valutazione.
+  Vista sintetica del caso, non di tutte le eccezioni possibili.
+endlegend
+@enduml

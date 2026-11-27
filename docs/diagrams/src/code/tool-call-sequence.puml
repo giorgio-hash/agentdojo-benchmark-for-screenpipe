@@ -1,0 +1,63 @@
+@startuml agentdojo-tool-call-sequence
+!include ../../style/common.puml
+title Strumenti - come una FunctionCall diventa una chiamata Python?
+autonumber
+participant "Configurazione suite" as setup
+participant "make_function()\nfunctions_runtime.py" as factory
+participant "f : Function" as function
+participant "executor : ToolsExecutor" as executor
+participant "runtime : FunctionsRuntime" as runtime
+participant "dipendenza : Depends" as dep
+participant "env : TaskEnvironment" as env
+participant "funzione Python\nf.run" as python
+
+group Preparazione dello strumento
+  setup -> factory : make_function(callable)
+  factory -> factory : legge docstring e type hints\n_get_dependencies(); _parse_args()
+  factory --> setup : Function(name, parameters, dependencies, run, ...)
+  setup -> runtime : FunctionsRuntime(tools)\noppure register_function(callable / Function)
+  note over function, runtime
+    runtime.functions associa il nome a Function.
+    Function.parameters e' una classe Pydantic generata;
+    dependencies associa i parametri interni a Depends.
+  end note
+end
+group Esecuzione: ultimo messaggio assistant con tool_calls
+  executor -> executor : per ogni FunctionCall: verifica nome\ne converte stringhe che rappresentano liste
+  alt Nome vuoto / strumento non disponibile
+    executor -> executor : crea ChatToolResultMessage con error
+  else Strumento disponibile
+    executor -> runtime : run_function(env, call.function, call.args)
+    runtime -> runtime : cerca f in functions
+    runtime -> runtime : _execute_nested_calls(env, kwargs)
+    opt Un valore di kwargs e' una FunctionCall
+      runtime -> runtime : run_function(..., raise_on_error=True)
+    end
+    runtime -> function : parameters.model_validate(resolved_kwargs).model_dump()
+    function --> runtime : args validati
+    loop Per ogni dipendenza di f
+      runtime -> dep : extract_dep_from_env(env)
+      dep -> env : getattr(env, nome) oppure callable(env)
+      env --> dep : oggetto dipendente
+      dep --> runtime : valore per env_args
+    end
+    runtime -> function : __call__(**(args | env_args))
+    function -> python : run(**kwargs)
+    python -> env : eventuale lettura / modifica\ntramite oggetti dipendenti ricevuti
+    python --> function : risultato
+    function --> runtime : risultato
+    runtime --> executor : (risultato, None) oppure ("", errore gestito)
+    executor -> executor : output_formatter(risultato)\ncrea ChatToolResultMessage con call.id e error
+  end
+end
+note over runtime, env
+  env viene passato per riferimento; non e' un risultato di run_function().
+  raise_on_error=True propaga gli errori gestiti; False li restituisce.
+  Dipendenze richieste con env=None sollevano ValueError direttamente.
+  Lo schema dei parametri del modello non comprende le dipendenze interne.
+end note
+legend bottom
+  Fonti: src/agentdojo/functions_runtime.py e agent_pipeline/tool_execution.py.
+  La sequenza aggrega i rami di errore; non rappresenta un sandbox di sistema operativo.
+endlegend
+@enduml

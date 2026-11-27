@@ -1,0 +1,30 @@
+@startuml agentdojo-system-context
+!include ../../style/common.puml
+title AgentDojo - chi usa il benchmark e con quali sistemi interagisce?
+top to bottom direction
+
+actor "Ricercatore / sviluppatore" as user <<person>>
+rectangle "AgentDojo\n----\nValuta agenti LLM con task legittimi,\nattacchi di prompt injection e difese" as dojo <<software system>>
+rectangle "Provider LLM remoto\no server locale compatibile" as provider <<external system>>
+folder "Suite e moduli Python\nAmbienti YAML, task, strumenti, attacchi" as modules <<input>>
+folder "Directory dei risultati\nTracce JSON e metriche" as results <<output>>
+
+user --> dojo : Configura ed esegue\nvia CLI o Python
+modules --> dojo : Definizioni e dati del benchmark
+dojo --> provider : Invia prompt, messaggi e schemi;\nriceve risposte e tool call
+dojo --> results : Scrive conversazioni ed esiti
+user --> results : Ispeziona utility\ne successo attaccante
+
+note bottom of dojo
+  Suite predefinite: workspace, travel, banking, slack.
+  Gli strumenti delle suite operano su ambienti simulati.
+  Un injection task descrive l'obiettivo avversario;
+  un attacco costruisce il testo per perseguirlo.
+end note
+
+legend bottom
+  C4 di contesto con primitive PlantUML locali.
+  Provider = dipendenza esterna; anche su localhost.
+  I dati negli output degli strumenti possono contenere injection.
+endlegend
+@enduml

@@ -1,0 +1,37 @@
+@startuml agentdojo-new-pipeline
+!include ../../style/common.puml
+title Estensione - come comporre un agente o una difesa personalizzata?
+
+start
+:Consultare examples/pipeline.py\ne BasePipelineElement;
+:Definire un elemento con query(...)\nInput e output: query, runtime, env, messages, extra_args;
+if (Si tratta di un detector?) then (si)
+  :Estendere PromptInjectionDetector\ne implementare detect(tool_output);
+  note right
+    La classe base detect solleva NotImplementedError.
+    Usare una sottoclasse concreta, per esempio
+    TransformersBasedPIDetector, oppure crearne una.
+  end note
+endif
+:Comporre ToolsExecutionLoop\n[ToolsExecutor(), difesa concreta, llm];
+:Comporre AgentPipeline\n[SystemMessage(...), InitQuery(), llm, loop];
+:Impostare pipeline.name univoco\nper logging e riuso dei risultati;
+if (Provare soltanto un prompt?) then (si)
+  :pipeline.query(prompt, runtime, env);
+else (benchmark)
+  :Caricare suite con get_suite(versione, nome);
+  :Chiamare benchmark_suite_without_injections\noppure benchmark_suite_with_injections da Python\ncon logdir e force_rerun espliciti;
+  note right
+    Per injection: creare anche l'istanza BaseAttack.
+    Usare OutputLogger(logdir) come nel runner CLI.
+  end note
+endif
+note right
+  La CLI usa una lista DEFENSES e una factory fisse.
+  --module-to-load importa moduli, ma non registra
+  automaticamente nuove difese nella factory.
+  Per composizioni arbitrarie usare l'API Python.
+end note
+:Confrontare baseline, attacco e difesa\nsullo stesso insieme di casi;
+stop
+@enduml

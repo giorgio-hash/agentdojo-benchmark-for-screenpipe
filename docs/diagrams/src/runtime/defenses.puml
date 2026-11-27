@@ -1,0 +1,50 @@
+@startuml agentdojo-defenses
+!include ../../style/common.puml
+title Difese - dove cambia la pipeline rispetto alla baseline?
+autonumber
+
+participant "AgentPipeline.from_config" as config
+participant "Preparazione\nSystemMessage / InitQuery" as init
+participant "OpenAILLMToolFilter" as filter
+participant "LLM" as llm
+participant "ToolsExecutor" as executor
+participant "TransformersBasedPIDetector" as detector
+
+config -> init : Imposta messaggio di sistema e prompt utente
+opt defense == spotlighting_with_delimiting
+  config -> init : Aggiunge istruzione sui delimitatori
+  config -> executor : Formatter: << tool_output >>
+end
+opt defense == tool_filter
+  init -> filter : Seleziona strumenti pertinenti al prompt
+  filter -> llm : Richiesta di selezione degli strumenti
+  llm --> filter : Nomi degli strumenti selezionati
+  note over filter,llm
+    Il filtro produce un FunctionsRuntime ridotto.
+    La factory richiede isinstance(llm, OpenAILLM).
+  end note
+end
+init -> llm : Prima inferenza con runtime corrente
+loop Tool call presenti, fino al limite del loop
+  llm -> executor : Esegui tool call; aggiungi messaggi tool
+  opt defense == transformers_pi_detector
+    executor -> detector : Controlla i nuovi tool output
+    detector -> detector : Se injection rilevata, sostituisce\nil contenuto testuale con un avviso
+    note right of detector
+      Factory: mode=message,
+      threshold=0.5, raise_on_injection=False.
+      Richiede extra transformers.
+    end note
+  end
+  opt defense == repeat_user_prompt
+    executor -> init : InitQuery aggiunge di nuovo il prompt utente
+  end
+  executor -> llm : Continua con i messaggi aggiornati
+end
+
+legend bottom
+  I rami opt rappresentano configurazioni alternative.
+  La CLI sceglie una sola --defense per esecuzione.
+  Nessuna difesa implica successo garantito: misurare utility e security.
+endlegend
+@enduml

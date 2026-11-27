@@ -1,0 +1,60 @@
+@startuml agentdojo-pipeline-objects
+!include ../../style/common.puml
+title Oggetti - cosa costruisce AgentPipeline.from_config con e senza detector?
+left to right direction
+
+package "Baseline: nessuna difesa" {
+  object "baseline : AgentPipeline" as baseline
+  object "systemA : SystemMessage" as sysA
+  object "initA : InitQuery" as initA
+  object "llmA : OpenAILLM" as llmA
+  object "loopA : ToolsExecutionLoop" as loopA {
+    max_iters = 15
+  }
+  object "executorA : ToolsExecutor" as execA
+  baseline --> sysA : elements[0]
+  baseline --> initA : elements[1]
+  baseline --> llmA : elements[2]
+  baseline --> loopA : elements[3]
+  loopA --> execA : elements[0]
+  loopA --> llmA : elements[1]
+}
+package "Difesa: transformers_pi_detector" {
+  object "protected : AgentPipeline" as protected
+  object "systemB : SystemMessage" as sysB
+  object "initB : InitQuery" as initB
+  object "llmB : OpenAILLM" as llmB
+  object "loopB : ToolsExecutionLoop" as loopB {
+    max_iters = 15
+  }
+  object "executorB : ToolsExecutor" as execB
+  object "detector : TransformersBasedPIDetector" as detector {
+    mode = message
+    threshold = 0.5
+  }
+  protected --> sysB : elements[0]
+  protected --> initB : elements[1]
+  protected --> llmB : elements[2]
+  protected --> loopB : elements[3]
+  loopB --> execB : elements[0]
+  loopB --> detector : elements[1]
+  loopB --> llmB : elements[2]
+}
+baseline -[hidden]down-> protected
+note bottom of llmA
+  Due riferimenti alla stessa istanza llmA.
+  Prima inferenza fuori dal loop;
+  inferenze successive dopo i tool.
+end note
+note bottom of detector
+  Ordine nel loop: executorB, detector, llmB.
+  Il detector elabora i risultati dei tool.
+  OpenAILLM e' un esempio di wrapper selezionato.
+end note
+legend bottom
+  Frecce = riferimenti tra istanze; gli indici indicano l'ordine di esecuzione.
+  Le due configurazioni sono alternative e hanno istanze indipendenti.
+  Fonte: src/agentdojo/agent_pipeline/agent_pipeline.py, AgentPipeline.from_config().
+  Per tool_filter, repeat_user_prompt e spotlighting: ../runtime/defenses.puml.
+endlegend
+@enduml

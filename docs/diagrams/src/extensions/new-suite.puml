@@ -1,0 +1,32 @@
+@startuml agentdojo-new-suite
+!include ../../style/common.puml
+title Estensione - come costruire una nuova suite e i suoi task?
+
+start
+:Partire da examples/counter_benchmark;
+:Definire TaskEnvironment e funzioni Python\nTipi, docstring, Depends per lo stato;
+:Convertire i tool con make_function\ne creare TaskSuite(name, Env, tools, data_path);
+:Preparare environment.yaml con {vector_id}\ne injection_vectors.yaml con description e default;
+:Creare UserTask0, UserTask1, ...\nPROMPT, utility, ground_truth\nEventuali init_environment / utility_from_traces;
+:Registrare con @task_suite.register_user_task;
+if (Valutare anche prompt injection?) then (si)
+  :Creare InjectionTask0, ...\nGOAL, security, ground_truth\nplaceholder_args per valori non noti all'attaccante;
+  :Registrare con @task_suite.register_injection_task;
+endif
+:Importare i moduli dei task\nper eseguire i decorator;
+:Registrare suite e versione\nregister_suite(task_suite, benchmark_version);
+:Eseguire check_suites con versione esplicita\ne -ml modulo_di_registrazione;
+note right
+  I controlli usano GroundTruthPipeline.
+  Verificano task, GOAL e visibilita dei canary.
+  Per suite di sola utility: --no-check-injectable.
+  Controllare l'output: la CLI non imposta
+  esplicitamente un exit code di fallimento.
+end note
+if (Tutti i controlli pertinenti passano?) then (si)
+  :Eseguire benchmark con stessa versione e -ml;
+else (no)
+  :Correggere ambiente, valutatori o ground truth\ne ripetere i controlli;
+endif
+stop
+@enduml

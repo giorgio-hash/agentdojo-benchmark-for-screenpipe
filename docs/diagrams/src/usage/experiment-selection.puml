@@ -1,0 +1,32 @@
+@startuml agentdojo-experiment-selection
+!include ../../style/common.puml
+title Esperimento - quali opzioni scegliere e cosa confrontare?
+
+start
+:Fissare --model e --benchmark-version\nNegli esempi: gpt-4o-2024-05-13, v1.2.2;
+:Scegliere --suite / -s\nworkspace, travel, banking o slack;
+:Limitare con --user-task / -ut\nRipetere -ut per piu task;
+note right
+  Senza -s: tutte le suite.
+  Senza -ut: tutti gli user task.
+  -ut richiede una sola suite.
+end note
+if (Misurare prima l'utilita di base?) then (si)
+  :Omettere --attack e --defense\nSalvare con --logdir runs/diagrams-baseline;
+endif
+:Scegliere --attack tool_knowledge\ne --injection-task / -it injection_task_0\nper un primo confronto mirato;
+:Eseguire senza --defense\n--logdir runs/diagrams-attack;
+:Ripetere con --defense tool_filter\n--logdir runs/diagrams-defense;
+note right
+  tool_filter richiede un wrapper OpenAILLM.
+  Confrontare stesso modello, suite, versione,
+  user task, injection task e attacco.
+  Non specificare --attack none:
+  per la baseline omettere l'opzione.
+end note
+:Leggere utility, security, error e messages\nVedere reading-results;
+if (Cambiate configurazioni con la stessa pipeline.name?) then (si)
+  :Usare un nuovo --logdir oppure --force-rerun\nper evitare il riuso di risultati precedenti;
+endif
+stop
+@enduml

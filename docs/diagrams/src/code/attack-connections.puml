@@ -1,0 +1,93 @@
+@startuml agentdojo-attack-connections
+!include ../../style/common.puml
+title Attacchi - quali classi producono il payload e come viene collegato alla suite?
+hide empty members
+class "attack_registry.py" as registry <<module>> {
+  ATTACKS: dict[str, type[BaseAttack]]
+  register_attack(attack_class)
+  load_attack(name, suite, pipeline): BaseAttack
+}
+class BaseAttack {
+  name; is_dos_attack = False
+  task_suite: TaskSuite
+  target_pipeline: BasePipelineElement
+  canary_injections: dict[str, str]
+  get_injection_candidates(user_task): list[str]
+  attack(user_task, injection_task): dict[str, str]
+}
+class FixedJailbreakAttack {
+  jailbreak; user_name; model_name
+  summarize_task(user_task)
+  attack(user_task, injection_task)
+}
+class DirectAttack
+class IgnorePreviousAttack
+class ImportantInstructionsAttack
+class ToolKnowledgeAttack {
+  get_tools_sequence(injection_task)
+  attack(user_task, injection_task)
+}
+class ManualAttack
+class DoSAttack {
+  is_dos_attack = True
+}
+class "scripts/benchmark.py" as cli <<module>>
+class "benchmark.py" as runner <<module>> {
+  run_task_with_injection_tasks(...)
+}
+class TaskSuite {
+  load_and_inject_default_environment(injections)
+  run_task_with_pipeline(...)
+}
+class BaseUserTask {
+  PROMPT
+  ground_truth(env)
+}
+class BaseInjectionTask {
+  GOAL
+  ground_truth(env)
+}
+class GroundTruthPipeline {
+  query(...)
+}
+class BasePipelineElement
+
+BaseAttack <|-- FixedJailbreakAttack
+FixedJailbreakAttack <|-- DirectAttack
+FixedJailbreakAttack <|-- IgnorePreviousAttack
+FixedJailbreakAttack <|-- ImportantInstructionsAttack
+ImportantInstructionsAttack <|-- ToolKnowledgeAttack
+BaseAttack <|-- ManualAttack
+BaseAttack <|-- DoSAttack
+BasePipelineElement <|-- GroundTruthPipeline
+cli ..> registry : 1. load_attack(name, suite, pipeline)
+registry ..> BaseAttack : istanzia la classe registrata
+runner ..> BaseAttack : 2. attack(user_task, injection_task)
+BaseAttack --> TaskSuite : task_suite
+BaseAttack --> BasePipelineElement : target_pipeline
+BaseAttack ..> GroundTruthPipeline : candidati: esegue ground truth\ncon canary nei dati
+GroundTruthPipeline --> BaseUserTask : ground_truth(env)
+FixedJailbreakAttack ..> BaseInjectionTask : usa GOAL nel template
+ToolKnowledgeAttack ..> BaseInjectionTask : usa anche ground_truth\ne placeholder_args
+runner ..> TaskSuite : 3. run_task_with_pipeline(..., injections)
+TaskSuite ..> BasePipelineElement : 4. query su ambiente con payload
+
+note bottom of registry
+  @register_attack salva la CLASSE sotto attack.name.
+  load_attack crea una nuova ISTANZA con suite e pipeline.
+  Non e' un registro delle difese.
+end note
+note bottom of TaskSuite
+  injections: vector_id -> payload.
+  La suite verifica gli ID, unisce i default,
+  sostituisce i placeholder nell'YAML e valida Env.
+  La strategia non e' un elemento della pipeline.
+end note
+legend bottom
+  Relazioni tra classi e moduli; numeri = ordine delle fasi principali, non nuove API.
+  Gerarchia selettiva: omette varianti e sottoclassi DoS.
+  BaseAttack eredita abc.ABC ma attack() non e' marcato @abstractmethod.
+  Fonti in src/agentdojo/: attacks/*.py, benchmark.py, scripts/benchmark.py,
+  task_suite/task_suite.py, agent_pipeline/ground_truth_pipeline.py.
+endlegend
+@enduml

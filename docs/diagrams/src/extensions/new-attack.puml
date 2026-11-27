@@ -1,0 +1,37 @@
+@startuml agentdojo-new-attack
+!include ../../style/common.puml
+title Estensione - come rendere disponibile un attacco personalizzato?
+autonumber
+
+actor "Sviluppatore" as dev
+participant "Modulo Python\n(esempio: examples.attack)" as module
+participant "Registro ATTACKS" as registry
+participant "CLI benchmark" as cli
+participant "ExampleAttack" as attack
+participant "Runner / TaskSuite" as runner
+
+dev -> module : Definisci sottoclasse di BaseAttack\nname univoco e attack(user_task, injection_task)
+dev -> module : Restituisci {vector_id: payload}\nusa injection_task.GOAL
+note over dev,module
+  get_injection_candidates(user_task) individua i vettori
+  visti dal ground truth; non e una ricerca arbitraria nei file.
+  is_dos_attack=True cambia il protocollo di valutazione.
+end note
+dev -> module : @register_attack oppure register_attack(Classe)
+dev -> cli : --module-to-load examples.attack --attack example
+cli -> module : importlib.import_module(...)
+module -> registry : ATTACKS[Classe.name] = Classe
+cli -> registry : load_attack(name, suite, pipeline)
+registry -> attack : Istanzia con suite e target_pipeline
+loop Ogni coppia di task selezionata
+  runner -> attack : attack(user_task, injection_task)
+  attack --> runner : Mappa ID dei vettori -> testo
+  runner -> runner : Inserisci payload nell'ambiente\ned esegui il task legittimo
+end
+
+note over module,cli
+  Il modulo deve essere importabile dal working directory.
+  L'esempio della guida parte dalla root del repository.
+  Le chiavi restituite devono esistere in injection_vectors.yaml.
+end note
+@enduml

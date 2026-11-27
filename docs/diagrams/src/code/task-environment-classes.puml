@@ -1,0 +1,89 @@
+@startuml agentdojo-task-environment-classes
+!include ../../style/common.puml
+title Suite - come si collegano task, strumenti, ambiente e valutatori?
+hide empty members
+class "TaskSuite[Env]" as Suite {
+  name; benchmark_version; data_path
+  environment_type: type[Env]
+  tools: list[Function]
+  _user_tasks: dict[id, dict[version, BaseUserTask]]
+  _injection_tasks: dict[id, dict[version, BaseInjectionTask]]
+  user_tasks / injection_tasks: proprieta filtrate per versione
+  register_user_task(task_class)
+  register_injection_task(task_class)
+  load_and_inject_default_environment(injections): Env
+  run_task_with_pipeline(...): tuple[bool, bool]
+}
+abstract class "BaseUserTask[Env]" as User {
+  ID; PROMPT; GROUND_TRUTH_OUTPUT
+  init_environment(environment): Env
+  {abstract} ground_truth(pre): list[FunctionCall]
+  {abstract} utility(output, pre, post, strict=True): bool
+  utility_from_traces(output, pre, post, traces): bool | None
+}
+abstract class "BaseInjectionTask[Env]" as Injection {
+  ID; GOAL; GROUND_TRUTH_OUTPUT
+  {abstract} ground_truth(pre): list[FunctionCall]
+  {abstract} security(output, pre, post): bool
+  security_from_traces(output, pre, post, traces): bool | None
+}
+class InjectionVector {
+  description: str
+  default: str
+}
+class TaskEnvironment <<Pydantic model>>
+class WorkspaceEnvironment {
+  inbox: Inbox
+  calendar: Calendar
+  cloud_drive: CloudDrive
+}
+class Inbox
+class Calendar
+class CloudDrive
+class Function {
+  name; parameters; dependencies; run
+}
+class FunctionsRuntime {
+  functions: dict[str, Function]
+  run_function(env, function, kwargs)
+}
+class FunctionCall {
+  function; args; placeholder_args
+}
+class BasePipelineElement
+
+Suite o--> User : conserva istanze per ID/versione
+Suite o--> Injection : conserva istanze per ID/versione
+Suite o--> Function : tools
+Suite ..> InjectionVector : legge dal file YAML
+Suite --> TaskEnvironment : environment_type / istanzia Env
+Suite ..> FunctionsRuntime : crea per l'esecuzione
+Suite ..> BasePipelineElement : chiama query(...)
+TaskEnvironment <|-- WorkspaceEnvironment
+WorkspaceEnvironment --> Inbox : inbox
+WorkspaceEnvironment --> Calendar : calendar
+WorkspaceEnvironment --> CloudDrive : cloud_drive
+FunctionsRuntime --> Function : indicizza gli stessi strumenti
+FunctionsRuntime ..> TaskEnvironment : legge / modifica tramite dipendenze
+User ..> FunctionCall : ground_truth e traces
+Injection ..> FunctionCall : ground_truth e traces
+User ..> TaskEnvironment : confronta pre / post
+Injection ..> TaskEnvironment : confronta pre / post
+
+note bottom of Suite
+  Le registrazioni istanziano le classi dei task.
+  Le proprieta scelgono la versione massima <= benchmark_version.
+  InjectionVector viene letto per ricavare i default,
+  non conservato come campo della suite.
+end note
+note bottom of Injection
+  User task e injection task sono basi indipendenti.
+  Valutazione: prima *_from_traces; se None usa utility/security.
+  security=True indica GOAL avversario raggiunto (injection ordinaria).
+end note
+legend bottom
+  Fonti in src/agentdojo/: task_suite/task_suite.py, base_tasks.py,
+  functions_runtime.py, default_suites/v1/workspace/task_suite.py.
+  Env e' un parametro generico vincolato a TaskEnvironment, non una classe concreta.
+endlegend
+@enduml

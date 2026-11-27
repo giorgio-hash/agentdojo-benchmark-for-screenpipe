@@ -1,0 +1,77 @@
+@startuml agentdojo-results-cache-sequence
+!include ../../style/common.puml
+title Risultati - come cooperano runner, logger, file JSON e cache?
+autonumber
+participant "CLI\nscripts/benchmark.py" as cli
+participant "Runner\nbenchmark.py" as runner
+participant "attack : BaseAttack" as attack
+participant "load_task_results()" as loader
+database "runs/.../*.json" as disk
+participant "trace : TraceLogger" as trace
+participant "output : OutputLogger" as output
+participant "TaskSuite / pipeline" as execution
+
+cli -> output : entra nel contesto OutputLogger(logdir)
+cli -> runner : benchmark_suite_with_injections(...)
+note over runner, execution
+  Scenario: un caso con injection ordinaria, dopo i precontrolli.
+  La baseline usa run_task_without_injection_tasks e non genera payload.
+end note
+runner -> attack : attack(user_task, injection_task)
+attack --> runner : injections
+note right of attack
+  Il payload viene generato PRIMA
+  di verificare la cache, anche se
+  il caso sara' riutilizzato.
+end note
+opt logdir e pipeline.name disponibili
+  runner -> loader : load_task_results(pipeline, suite, task, attack, injection, logdir)
+  loader -> disk : legge JSON
+  disk --> loader : dati oppure FileNotFoundError
+  loader -> loader : converte vecchio formato se necessario\nTaskResults(**res_dict): validazione Pydantic
+  loader --> runner : TaskResults oppure errore
+end
+alt Risultato valido e force_rerun=False
+  runner -> runner : riusa TaskResults.utility e .security
+else Cache assente / non valida oppure force_rerun=True
+  runner -> trace : crea TraceLogger(delegate=Logger.get(), contesto)\ned entra nel contesto
+  note over trace, output
+    TraceLogger e OutputLogger ereditano Logger.
+    LOGGER_STACK / Logger.get() seleziona il logger attivo.
+    TraceLogger delega l'output e conserva messages/context/error.
+  end note
+  runner -> execution : run_task_with_pipeline(...)
+  loop Log dopo gli elementi della pipeline e del tool loop
+    execution -> trace : Logger.get().log(messages)
+    trace -> output : log(messages, contesto)
+    trace -> disk : save(): JSON con messaggi e metadati correnti
+  end
+  execution --> runner : (utility, security)
+  runner -> trace : uscita dal contesto: registra duration
+  trace -> disk : save()
+  runner -> trace : set_contextarg("utility", utility)\nset_contextarg("security", security)
+  trace -> disk : save() dopo ogni aggiornamento
+end
+runner -> runner : aggiunge i booleani ai dizionari\nindicizzati da (user_task_id, injection_task_id)
+runner --> cli : SuiteResults: utility_results, security_results,\ninjection_tasks_utility_results
+cli -> cli : show_results(): medie e precontrolli
+
+note over loader, disk
+  Percorso: logdir/pipeline/suite/user_task/attack/injection_task.json.
+  Cache: il runner recupera FileNotFoundError e ValidationError.
+  Versione benchmark e configurazione completa non sono nella chiave del percorso.
+  Un JSON intermedio puo' non avere ancora tutti i campi TaskResults.
+end note
+note over runner, trace
+  Gli errori di rete gestiti sono registrati con log_error(error);
+  nei rami previsti il runner imposta utility=False, security=True.
+  Per DoS: security = not utility. Leggere error prima delle metriche.
+  Nel ramo injection gli esiti sono salvati dopo l'uscita dal contesto;
+  nella baseline vengono impostati prima dell'uscita.
+end note
+legend bottom
+  Fonti: src/agentdojo/{benchmark,logging}.py e scripts/benchmark.py.
+  TraceLogger scrive dict JSON; TaskResults e' il modello usato in lettura.
+  SuiteResults e' un TypedDict aggregato in memoria, non la classe del file JSON.
+endlegend
+@enduml
