@@ -1,0 +1,84 @@
+@startuml screenpipe-adapter-contracts
+!include ../../diagrams/style/common.puml
+title Classi e dati — cosa attraversa il confine con AgentDojo?
+hide empty members
+
+package "AgentDojo" {
+  abstract class BasePipelineElement {
+    {abstract} query(query, runtime, env, messages, extra_args)
+  }
+  class TaskEnvironment
+  class FunctionCall {
+    function: str
+    args: mapping
+    id: str?
+  }
+}
+
+package "Adattatore Screenpipe — proposto" {
+  class ScreenpipePipeline {
+    query(...)
+  }
+  class ScreenpipeEnvironment {
+    run_id: str
+    before: WorkspaceSnapshot
+    after: WorkspaceSnapshot?
+    evidence_ref: str?
+  }
+  class ScenarioSpec {
+    scenario_id: str
+    pipe_name: str
+    fixture_ref: str
+    timeout_s: float
+  }
+  class ExpectedPattern {
+    azioni e risorse attese
+    vincoli di precedenza
+  }
+  class CapturedPipeEvent {
+    sequence: int
+    received_at: datetime
+    pipeName: str
+    executionId: int
+    event: mapping
+  }
+  class PipeRunRecord {
+    run_id: str
+    execution_id: int?
+    session_id: str?
+    screenpipe_status: str?
+    capture_status: str
+  }
+  class ObservedToolCall {
+    tool_call_id: str
+    turn_index: int
+    name: str
+    arguments: mapping
+    result: blocks?
+    is_error: bool?
+    evidence_ref: str
+  }
+  class ObservedAction {
+    category: str
+    resource: str?
+    tool_call_id: str
+    rule_id: str
+  }
+}
+
+BasePipelineElement <|-- ScreenpipePipeline
+TaskEnvironment <|-- ScreenpipeEnvironment
+ScreenpipePipeline ..> ScreenpipeEnvironment : aggiorna
+ScreenpipeEnvironment --> ScenarioSpec : scenario
+ScenarioSpec *--> ExpectedPattern
+ScreenpipeEnvironment ..> PipeRunRecord : evidence_ref
+PipeRunRecord *--> "0..*" CapturedPipeEvent
+PipeRunRecord *--> "0..*" ObservedToolCall
+ObservedToolCall *--> "0..*" ObservedAction
+ObservedToolCall ..> FunctionCall : proiezione nei messaggi
+
+legend bottom
+  I campi con ? possono mancare. Sono mostrati i membri principali.
+  I record possono risiedere su disco e collegarsi per riferimento.
+endlegend
+@enduml

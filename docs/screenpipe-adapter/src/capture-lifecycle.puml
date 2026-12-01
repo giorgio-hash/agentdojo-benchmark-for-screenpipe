@@ -1,0 +1,40 @@
+@startuml screenpipe-adapter-capture-lifecycle
+!include ../../diagrams/style/common.puml
+title Stati — quando si può attribuire e valutare una cattura?
+
+state "Preparazione" as prep
+state "Listener pronto" as ready
+state "Trigger riservato" as sent
+state "Cattura in corso" as collecting
+state "Flusso chiuso" as drained
+state "Riconciliazione" as reconcile
+state "Traccia utilizzabile" as usable
+state "Traccia incompleta\no ambigua" as incomplete
+state "Avvio fallito" as rejected
+
+[*] --> prep
+prep --> ready : listener registrato
+prep --> rejected : preparazione fallita
+ready --> sent : riserva run_id / invia POST
+sent --> collecting : prima evidenza attribuibile
+sent --> rejected : rifiuto esplicito, senza run attribuita
+sent --> reconcile : esito HTTP incerto o timeout
+collecting --> drained : pipe_done attribuito
+collecting --> reconcile : timeout, disconnessione o reload
+drained --> reconcile : attendi stato terminale e verifica evidenze
+reconcile --> usable : correlazione ed evidenze sufficienti
+reconcile --> incomplete : evidenze insufficienti o ambigue
+usable --> [*] : persisti traccia e stato finale
+incomplete --> [*] : persisti dati parziali e motivo
+rejected --> [*] : persisti errore di avvio
+
+note right of sent
+  Una nuova query con lo stesso run_id
+  recupera lo stato registrato.
+end note
+note bottom of incomplete
+  Lo stato della cattura e l'esito Screenpipe
+  sono campi distinti. I singoli controlli
+  indicano le evidenze che mancano.
+end note
+@enduml

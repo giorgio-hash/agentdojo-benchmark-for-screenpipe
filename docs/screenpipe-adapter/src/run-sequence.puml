@@ -1,0 +1,63 @@
+@startuml screenpipe-adapter-run-sequence
+!include ../../diagrams/style/common.puml
+title Sequenza — come si acquisisce una run di todo-list-assistant?
+autonumber
+
+participant "TaskSuite\nAgentDojo" as suite
+participant "ScreenpipePipeline" as pipeline
+participant "Collector\nPython / Playwright" as collector
+participant "WebView2\nnascosta" as view
+participant "Engine\nScreenpipe" as engine
+participant "Processo Pi" as pi
+
+suite -> pipeline : query(..., env con run_id e stato iniziale)
+pipeline -> collector : prepara la cattura per run_id e pipeName
+collector -> view : collega CDP e registra il listener
+view --> collector : listener registrato
+collector --> pipeline : cattura pronta
+pipeline -> engine : POST /pipes/todo-list-assistant/run
+engine --> pipeline : esito della richiesta (success oppure error)
+
+alt Richiesta accettata
+  engine ->> pi : esegue la pipe in background
+  loop Eventi della run
+    pi ->> engine : evento Pi su stdout
+    engine ->> view : pipe_event(pipeName, executionId, event)
+    view ->> collector : inoltra il payload originale
+  end
+  engine ->> view : pipe_event con pipe_done
+  view ->> collector : pipe_done
+  collector -> view : rimuove il listener e chiude la WebView di cattura
+  collector -> collector : finalizza gli eventi sotto run_id
+  collector --> pipeline : cattura conservata
+  opt Verifica facoltativa tramite storico
+    pipeline -> engine : GET /pipes/{id}/executions
+    engine --> pipeline : stato terminale, se disponibile per la run
+  end
+  opt Verifica tramite log attribuibile
+    alt Log recenti in memoria
+      pipeline -> engine : GET /pipes/{id}/logs
+      engine --> pipeline : log recenti della pipe
+    else Log disponibile su disco
+      pipeline -> pipeline : legge il log in ~~/.screenpipe/pipes/<nome-pipe>/logs/
+    end
+  end
+  pipeline -> pipeline : registra chiusura, completezza ed esito\nesito indeterminato senza conferma
+  pipeline -> pipeline : ricostruisce le azioni\ne acquisisce gli artefatti finali disponibili
+else Richiesta rifiutata
+  pipeline -> collector : chiudi la cattura
+  pipeline -> pipeline : registra il rifiuto
+end
+
+pipeline --> suite : env aggiornato e messaggi osservati
+opt Traccia o artefatti utilizzabili
+  suite -> suite : valuta i controlli supportati dalle evidenze
+end
+
+note over collector, engine
+  Il collector accetta eventi anche prima della risposta HTTP.
+  executionId: 0 indica che manca l'ID nel database.
+  La pipe può comunque eseguire ed emettere eventi.
+  Timeout e perdita della WebView sono nel diagramma degli stati.
+end note
+@enduml

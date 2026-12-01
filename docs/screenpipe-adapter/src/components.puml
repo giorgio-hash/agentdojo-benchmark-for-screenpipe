@@ -1,0 +1,39 @@
+@startuml screenpipe-adapter-components
+!include ../../diagrams/style/common.puml
+title Componenti — dove si collega l'adattatore?
+left to right direction
+
+package "Processo Python del benchmark" {
+  component "TaskSuite / runner\nAgentDojo" as suite
+  component "ScreenpipePipeline\n<<proposto>>" as pipeline
+  component "Collector Playwright\n<<proposto>>" as collector
+  component "Parser Pi e\nclassificatore <<proposti>>" as parser
+  component "Valutatore\n<<proposto>>" as evaluator
+  database "Evidenze e snapshot\ndel benchmark" as evidence
+  suite --> pipeline : query(...)
+  pipeline --> collector : avvia la cattura
+  collector --> evidence : payload
+  pipeline --> parser : eventi della run
+  parser --> evidence : traccia
+  suite --> evaluator : verifica il caso
+  evaluator --> evidence : legge le evidenze
+}
+
+package "Istanza Screenpipe di test" {
+  component "API locale / PipeManager" as engine
+  component "Processo Pi della pipe" as pi
+  component "WebView2 nascosta\nlistener pipe_event" as view
+  database "Dati della fixture\ne artefatti della pipe" as workspace
+  engine <--> pi : avvio / stdout
+  engine --> view : pipe_event
+  pi --> workspace : usa i tool
+}
+
+pipeline --> engine : trigger e stato via HTTP
+view -[norank]-> collector : Playwright / CDP
+
+legend bottom
+  <<proposto>> indica il codice da sviluppare.
+  La WebView nascosta appartiene alla stessa istanza Screenpipe.
+endlegend
+@enduml

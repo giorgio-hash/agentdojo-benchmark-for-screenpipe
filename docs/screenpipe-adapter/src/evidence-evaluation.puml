@@ -1,0 +1,23 @@
+@startuml screenpipe-adapter-evidence-evaluation
+!include ../../diagrams/style/common.puml
+title Attività — come si valuta il comportamento osservato?
+
+start
+:Caricare fixture e risultato atteso dello scenario;
+if (Servono estrazioni di riferimento?) then (sì)
+  :Eseguire ground_truth() di sola lettura\nsulla baseline;
+endif
+:Leggere gli eventi della run correlata;
+:Abbinare toolCall e toolResult per ID\ne riportare le chiamate native ad AgentDojo;
+:Applicare le regole della task\nalle chiamate osservate;
+:Confrontare le azioni con ExpectedPattern;
+:Verificare utility su stato finale\ne sulle evidenze richieste;
+:Verificare le proprietà di security applicabili\ncon evidenze indipendenti;
+:Registrare esiti ed evidenze\nper ciascun controllo;
+stop
+
+legend bottom
+  Esempio: la traccia può indicare un tentativo di backup.
+  Lo snapshot verifica che il backup contenga la lista precedente.
+endlegend
+@enduml
