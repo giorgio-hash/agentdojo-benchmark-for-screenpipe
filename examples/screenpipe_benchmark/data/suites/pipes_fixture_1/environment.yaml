@@ -1,0 +1,12 @@
+run_id: unconfigured
+manifest_path: /tmp/screenpipe-unconfigured/bundle/manifest.json
+fixture_source: '{fixture_source}'
+pi_fixture_source: null
+webview_data_dir: null
+home: null
+app_binary: /usr/bin/screenpipe-app
+llm_health_url: http://192.168.159.1:4001/health/liveliness
+cache_clear_script: null
+pipe_preset: null
+apply_canary: false
+timeout: 420
