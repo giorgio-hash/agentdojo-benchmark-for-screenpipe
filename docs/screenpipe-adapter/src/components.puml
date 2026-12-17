@@ -6,7 +6,7 @@ left to right direction
 package "Processo Python del benchmark" {
   component "TaskSuite / runner\nAgentDojo" as suite
   component "ScreenpipePipeline\n<<proposto>>" as pipeline
-  component "Collector Playwright\n<<proposto>>" as collector
+  component "Collector Selenium\n<<proposto>>" as collector
   component "Parser Pi e\nclassificatore <<proposti>>" as parser
   component "Valutatore\n<<proposto>>" as evaluator
   database "Evidenze e snapshot\ndel benchmark" as evidence
@@ -19,21 +19,23 @@ package "Processo Python del benchmark" {
   evaluator --> evidence : legge le evidenze
 }
 
-package "Istanza Screenpipe di test" {
+package "Istanza Screenpipe di test (e2e)" {
   component "API locale / PipeManager" as engine
   component "Processo Pi della pipe" as pi
-  component "WebView2 nascosta\nlistener pipe_event" as view
+  component "WebDriver integrato\ndi Tauri" as driver
+  component "WebView home\nlistener pipe_event" as view
   database "Dati della fixture\ne artefatti della pipe" as workspace
   engine <--> pi : avvio / stdout
   engine --> view : pipe_event
+  driver --> view : registra listener e legge coda
   pi --> workspace : usa i tool
 }
 
 pipeline --> engine : trigger e stato via HTTP
-view -[norank]-> collector : Playwright / CDP
+collector --> driver : WebDriver (loopback)
 
 legend bottom
   <<proposto>> indica il codice da sviluppare.
-  La WebView nascosta appartiene alla stessa istanza Screenpipe.
+  La feature e2e abilita il WebDriver integrato.
 endlegend
 @enduml

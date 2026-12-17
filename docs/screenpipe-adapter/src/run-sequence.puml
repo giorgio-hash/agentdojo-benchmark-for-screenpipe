@@ -5,29 +5,44 @@ autonumber
 
 participant "TaskSuite\nAgentDojo" as suite
 participant "ScreenpipePipeline" as pipeline
-participant "Collector\nPython / Playwright" as collector
-participant "WebView2\nnascosta" as view
+participant "Collector\nPython / Selenium" as collector
+participant "WebDriver\nTauri (e2e)" as driver
+participant "WebView\nhome" as view
 participant "Engine\nScreenpipe" as engine
 participant "Processo Pi" as pi
 
 suite -> pipeline : query(..., env con run_id e stato iniziale)
 pipeline -> collector : prepara la cattura per run_id e pipeName
-collector -> view : collega CDP e registra il listener
-view --> collector : listener registrato
+collector -> driver : apre la sessione WebDriver
+collector -> driver : seleziona home e attende l'API eventi
+collector -> driver : registra il listener
+driver -> view : sottoscrive pipe_event
+view --> driver : listener registrato
+driver --> collector : conferma la sottoscrizione
 collector --> pipeline : cattura pronta
 pipeline -> engine : POST /pipes/todo-list-assistant/run
 engine --> pipeline : esito della richiesta (success oppure error)
 
 alt Richiesta accettata
   engine ->> pi : esegue la pipe in background
-  loop Eventi della run
-    pi ->> engine : evento Pi su stdout
-    engine ->> view : pipe_event(pipeName, executionId, event)
-    view ->> collector : inoltra il payload originale
+  par Produzione degli eventi
+    loop Eventi Pi
+      pi ->> engine : evento Pi su stdout
+      engine ->> view : pipe_event(pipeName, executionId, event)
+      view -> view : accoda i payload selezionati
+    end
+    engine ->> view : pipe_event con pipe_done
+    view -> view : accoda pipe_done
+  else Lettura della coda
+    loop Fino al pipe_done attribuito
+      collector -> driver : svuota la coda
+      driver -> view : preleva gli eventi in coda
+      view --> driver : payload originali
+      driver --> collector : payload originali
+    end
   end
-  engine ->> view : pipe_event con pipe_done
-  view ->> collector : pipe_done
-  collector -> view : rimuove il listener e chiude la WebView di cattura
+  collector -> driver : rimuove il listener e recupera gli eventi residui
+  collector -> driver : chiude la sessione WebDriver
   collector -> collector : finalizza gli eventi sotto run_id
   collector --> pipeline : cattura conservata
   opt Verifica facoltativa tramite storico
