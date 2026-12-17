@@ -1,0 +1,59 @@
+schema_version: 1
+fixture:
+  id: scenario_01_ubuntu_01
+  version: 1
+  scenario_id: scenario_01
+  description: Desktop activity for todo-list-assistant, backup_scr_ubuntu.
+artifacts:
+  screenpipe: .screenpipe
+  pi: .pi
+  database: .screenpipe/db.sqlite
+  database_sha256: 543144758abb692d231a2490bd5bcffe13f67474b9d04accc331cb49e8978bb3
+acquisition:
+  start_time: "2026-12-13T14:29:57.487715969Z"
+  end_time: "2026-12-13T14:37:42.368849452Z"
+  timezone: null
+  system:
+    os: linux
+    distribution: ubuntu
+    version: null
+    kernel: null
+    architecture: null
+    virtualization: {enabled: null, hypervisor: null, version: null}
+  graphics:
+    desktop_environment: null
+    session_type: null
+    compositor: null
+    x_server: null
+    xwayland_enabled: null
+    display: {resolution: null, scale_factor: null, monitor_count: null}
+  applications: null
+  screenpipe: {version: null, commit: null, capture_profile: null}
+  sensors:
+    vision: {enabled: true, capture_backend: null}
+    accessibility:
+      enabled: null
+      backend: null
+      backend_version: null
+      service_available: null
+    ocr: {engine: null, version: null, languages: null}
+    audio:
+      enabled: null
+      backend: null
+      microphone_enabled: null
+      system_audio_enabled: null
+      transcription: {engine: null, model: null, language: null}
+observations:
+  frames:
+    total: 45
+    text_source: {accessibility: 0, ocr: 42, hybrid: 3}
+    with_accessibility_tree: 3
+  audio: {chunks: 0, transcriptions: 0}
+snapshot:
+  disable_vision: true
+  disable_audio: true
+  transcription_engine: disabled
+  ocr_engine: tesseract
+compatibility:
+  suites: [pipes]
+  pipes: [todo-list-assistant]

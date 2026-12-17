@@ -1,6 +1,6 @@
 run_id: unconfigured
 manifest_path: /tmp/screenpipe-unconfigured/bundle/manifest.json
-fixture_source: '{fixture_source}'
+fixture_source: /media/sf_giacomo/backup_scr_ubuntu
 pi_fixture_source: null
 webview_data_dir: null
 home: null

@@ -388,4 +388,7 @@ examples/runs
 notebooks/plots/
 
 runs/
+runs-debug/
+tmp/
+.vscode/
 .claude

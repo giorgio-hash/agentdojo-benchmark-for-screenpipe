@@ -18,6 +18,7 @@ class ScreenpipeEnvironment(TaskEnvironment):
     fixture_source: Path | None = None
     pi_fixture_source: Path | None = None
     fixture_root: Path | None = None
+    fixture_metadata: dict[str, Any] | None = None
     home: Path | None = None
     temp_dir: Path = Path(tempfile.gettempdir())
     app_binary: Path = Path("/usr/bin/screenpipe-app")

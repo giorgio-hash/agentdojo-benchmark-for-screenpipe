@@ -243,6 +243,7 @@ def run_live(env):
         "screenpipe_success": None,
         "priority_review": None,
         "fixture_root": str(env.fixture_root),
+        "fixture": env.fixture_metadata,
         "pipe_preset": env.pipe_preset,
         "canary_replacements": counts,
     }
