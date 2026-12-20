@@ -1,7 +1,17 @@
 """Versioned acquisition metadata. None means unknown, not disabled."""
+from datetime import timezone
 from typing import Literal
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, NonNegativeInt, PositiveInt, TypeAdapter, model_validator
+from pydantic import (
+    AwareDatetime,
+    BaseModel,
+    ConfigDict,
+    Field,
+    NonNegativeInt,
+    PositiveInt,
+    TypeAdapter,
+    model_validator,
+)
 
 
 class Record(BaseModel):
@@ -12,6 +22,7 @@ class Identity(Record):
     id: str = Field(min_length=1)
     version: PositiveInt
     scenario_id: str = Field(min_length=1)
+    reference_time: AwareDatetime
     description: str
 
 
@@ -152,9 +163,20 @@ class Snapshot(Record):
     ocr_engine: str | None = None
 
 
-class Compatibility(Record):
-    suites: list[str]
-    pipes: list[str]
+class ReferenceSearch(Record):
+    """Absolute /search parameters, independent of the first and last captured frame."""
+    start_time: AwareDatetime
+    end_time: AwareDatetime
+    content_type: Literal["all"]
+    limit: PositiveInt
+
+    @model_validator(mode="after")
+    def check_range(self):
+        if self.start_time > self.end_time:
+            raise ValueError("Search ends before it starts")
+        self.start_time = self.start_time.astimezone(timezone.utc)
+        self.end_time = self.end_time.astimezone(timezone.utc)
+        return self
 
 
 class Fixture(Record):
@@ -164,4 +186,3 @@ class Fixture(Record):
     acquisition: Acquisition
     observations: Observations
     snapshot: Snapshot
-    compatibility: Compatibility

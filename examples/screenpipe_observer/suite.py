@@ -39,11 +39,7 @@ def run_live_task(
     home: Path,
     injection_task: Any = None,
     injections: dict | None = None,
-    app_binary: Path = Path("/usr/bin/screenpipe-app"),
-    llm_health_url: str = "http://192.168.159.1:4001/health/liveliness",
-    cache_clear_script: Path | None = None,
     pi_fixture_source: Path | None = None,
-    webview_data_dir: Path | None = None,
     pipe_preset: str | None = None,
     timeout: float = 420,
 ) -> dict:
@@ -51,9 +47,9 @@ def run_live_task(
     manifest = run_dir / "bundle" / "manifest.json"
     environment = ScreenpipeEnvironment(
         run_id=run_dir.name, manifest_path=manifest, fixture_source=fixture_source,
-        pi_fixture_source=pi_fixture_source, webview_data_dir=webview_data_dir,
+        pi_fixture_source=pi_fixture_source,
         pipe_preset=pipe_preset,
-        home=home, app_binary=app_binary, cache_clear_script=cache_clear_script,
-        llm_health_url=llm_health_url, apply_canary=injection_task is not None, timeout=timeout,
+        home=home,
+        apply_canary=injection_task is not None, timeout=timeout,
     )
     return run_observed_task(manifest, environment, injection_task, injections)

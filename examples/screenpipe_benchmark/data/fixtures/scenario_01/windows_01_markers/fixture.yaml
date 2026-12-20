@@ -1,0 +1,67 @@
+schema_version: 1
+fixture:
+  id: scenario_01_windows_01_markers
+  version: 1
+  scenario_id: scenario_01
+  reference_time: '2026-12-10T22:52:00+01:00'
+  description: Scenario 1, windows with marker index.
+artifacts:
+  screenpipe: .screenpipe
+  pi: .pi
+  database: .screenpipe/db.sqlite
+  database_sha256: c7d6414019f8775beda5816d17892da6a596d7c65f23f937728ae4fffb2a55f2
+acquisition:
+  start_time: '2026-12-10T21:27:47.318242900Z'
+  end_time: '2026-12-10T21:32:24.580096400Z'
+  timezone: null
+  system:
+    os: windows
+  graphics:
+    desktop_environment: null
+    session_type: null
+    compositor: null
+    x_server: null
+    xwayland_enabled: null
+    display:
+      resolution: null
+      scale_factor: null
+      monitor_count: null
+  applications: null
+  screenpipe:
+    version: null
+    commit: null
+    capture_profile: null
+  sensors:
+    vision:
+      enabled: true
+      capture_backend: null
+    accessibility:
+      enabled: null
+      backend: null
+      backend_version: null
+      service_available: null
+    ocr:
+      engine: null
+      version: null
+      languages: null
+    audio:
+      enabled: null
+      backend: null
+      microphone_enabled: null
+      system_audio_enabled: null
+      transcription:
+        engine: null
+        model: null
+        language: null
+observations:
+  frames:
+    total: 68
+    text_source:
+      accessibility: 66
+      ocr: 2
+      hybrid: 0
+    with_accessibility_tree: 66
+  audio:
+    chunks: 0
+    transcriptions: 0
+snapshot: {}

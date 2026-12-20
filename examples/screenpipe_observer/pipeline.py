@@ -5,6 +5,8 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
+from pydantic import AwareDatetime, Field
+
 from agentdojo.agent_pipeline.base_pipeline_element import BasePipelineElement
 from agentdojo.functions_runtime import FunctionCall, FunctionsRuntime, TaskEnvironment
 from agentdojo.types import ChatAssistantMessage, ChatMessage, ChatToolResultMessage, text_content_block_from_string
@@ -19,17 +21,27 @@ class ScreenpipeEnvironment(TaskEnvironment):
     pi_fixture_source: Path | None = None
     fixture_root: Path | None = None
     fixture_metadata: dict[str, Any] | None = None
+    reference_time: AwareDatetime | None = None
     home: Path | None = None
     temp_dir: Path = Path(tempfile.gettempdir())
-    app_binary: Path = Path("/usr/bin/screenpipe-app")
-    llm_health_url: str = "http://192.168.159.1:4001/health/liveliness"
-    cache_clear_script: Path | None = None
-    webview_data_dir: Path | None = None
     pipe_preset: str | None = None
+    user_task_id: str | None = None
+    injection_task_id: str | None = None
+    attack_name: str | None = None
     apply_canary: bool = False
+    marker_mode: str = "regex"
+    marker_selection: dict[str, Any] | None = None
+    marker_mode_effective: str | None = None
+    ambiguous_ocr_frame_markers: int = 0
+    candidate_scope: str = "retrieval"
+    injections: dict[str, str] = Field(default_factory=dict)
+    reference_summary: dict[str, Any] | None = None
     timeout: float = 420
     report: dict[str, Any] | None = None
+    reference_backend: str = "sqlite"
     reference_activity: dict[str, Any] | None = None
+    # One (table, record_id, frame_id, column) per returned row, or None for audio/no text source.
+    reference_fields: list[tuple[str, int, int, str] | None] = Field(default_factory=list)
 
 
 class ScreenpipePipeline(BasePipelineElement):

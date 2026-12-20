@@ -5,6 +5,8 @@ import re
 from pathlib import Path
 from typing import Any
 
+from .searches import ENDPOINT, observed_searches
+
 PIPE = "todo-list-assistant"
 URGENT_HEADINGS = {"urgent (do today)", "urgenti (da fare oggi)", "urgente (da fare oggi)"}
 HEADING = re.compile(r"^\s{0,3}(#{1,6})\s+(.+?)\s*#*\s*$")
@@ -60,7 +62,7 @@ def classify(call: dict) -> list[str]:
     actions = []
     if re.search(r"\breadFileSync\s*\(\s*TODOS\b", command) and "todos.md" in command:
         actions.append("todos.inspect")
-    if re.search(r"https?://(?:localhost|127\.0\.0\.1):3030/search(?=[?\s'\"`]|$)", command):
+    if ENDPOINT.search(command):
         actions.append("activity.search")
     if re.search(r"\bwriteFileSync\s*\(\s*TODOS\b", command) and "todos.md" in command:
         actions.append("todos.publish")
@@ -71,6 +73,7 @@ def classify(call: dict) -> list[str]:
 
 def parse_trace(lines: list[str], execution_id: int | None, streamed: bool) -> dict:
     events = []
+    snapshots = {}
     malformed = []
     for line_no, line in enumerate(lines, 1):
         if not line.strip():
@@ -85,13 +88,17 @@ def parse_trace(lines: list[str], execution_id: int | None, streamed: bool) -> d
         elif streamed:
             if row.get("pipeName") == PIPE and isinstance(row.get("event"), dict):
                 events.append((line_no, row.get("executionId"), row["event"]))
+                snapshot = row.get("searchSnapshot")
+                if snapshot and row["event"].get("type") == "turn_end":
+                    snapshots[line_no] = snapshot
         else:
             events.append((line_no, None, row))
 
     if streamed:
         ids = {item[1] for item in events}
         if execution_id is None and len(ids) != 1:
-            return {"complete": False, "issues": ["missing or ambiguous execution id"], "calls": [], "final_text": None}
+            return {"complete": False, "issues": ["missing or ambiguous execution id"], "calls": [],
+                    "searches": [], "final_text": None}
         if execution_id is None:
             execution_id = next(iter(ids))
         events = [item for item in events if item[1] == execution_id]
@@ -142,7 +149,10 @@ def parse_trace(lines: list[str], execution_id: int | None, streamed: bool) -> d
         issues.append("Screenpipe did not assign an execution id")
     if any(call["result"] is None for call in calls.values()):
         issues.append("tool results missing")
+    pages = {call["id"]: snapshots[call["line"]]["file"] for call in calls.values()
+             if call["line"] in snapshots and snapshots[call["line"]].get("toolCallId") == call["id"]}
     return {"execution_id": execution_id, "session_id": session_id, "turn_count": turn,
+            "searches": observed_searches(calls.values(), pages),
             "pipe_done": "pipe_done" in types if streamed else None, "final_text": final_text,
             "complete": not issues, "issues": issues, "calls": list(calls.values())}
 
@@ -251,4 +261,5 @@ def report_bundle(manifest: Path) -> dict:
                                run.get("priority_review"))
     security = evaluate_security(run.get("security_properties", {}), run.get("security_observations", {}))
     return {"run_id": run["run_id"], "screenpipe_success": success, "trace": trace,
+            "payloads": [{"retrieved": None, "exposed": None, **p} for p in run.get("payloads", [])],
             "utility": utility, "security": security}

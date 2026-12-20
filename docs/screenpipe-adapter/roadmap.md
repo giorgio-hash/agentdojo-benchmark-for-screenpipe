@@ -1,0 +1,73 @@
+# Roadmap dell'adattatore Screenpipe
+
+Aggiornata al 19 dicembre 2026 · [Stato ed evidenze](README.md) · [Preparazione dell'attacco](preparazione-injection-task.md)
+
+**Punto attuale: 3G.3.** D.2 ha validato il collector con Screenpipe già attivo. Per chiudere il punto manca una prova completa con payload. Il ripristino senza staging è implementato su host e attende la prova live.
+
+Le caselle spuntate indicano lavoro implementato o prove eseguite secondo il criterio scritto nella riga. I tentativi falliti sono riportati accanto alle verifiche aperte. Le attività sospese sono raccolte in fondo.
+
+## 1–2 · Replay e acquisizione di una singola esecuzione
+
+- [x] Leggere tracce Pi, abbinare chiamate e risultati, segnalare turni incompleti.
+- [x] Collegare Selenium alla WebView Tauri `home` e registrare il listener prima del POST.
+- [x] Correlare la traccia a una singola esecuzione e consultare lo storico di Screenpipe.
+- [x] Distinguere chiusura del flusso, completezza della traccia ed esito della pipe.
+
+## 3 · Suite, fixture e iniezione
+
+- [x] **3A** Registrare la suite `pipes`, `UserTask0` e `InjectionTask0` e collegarle a `ScreenpipePipeline`.
+- [x] **3B** Descrivere le fixture Ubuntu e Windows con e senza indice, includendo acquisizione, sistema, grafica e sensori. Ammettere metadati ignoti.
+- [x] **3B** Caricare `reference_time` e verificare lo SHA-256 del database. Lasciare la scelta della compatibilità al ricercatore.
+- [x] **3C** Selezionare i marcatori SPAX per nome, gruppo, canale o visibilità con eccezioni YAML.
+- [x] **3C.5–3C.6** Esporre `regex` e `dictionary` nella CLI e usare `regex` se manca la tabella `marcatori`.
+- [x] **3D–3F** Eseguire la ground truth prima dell'attacco, filtrare i risultati e distinguere candidati del retrieval e del sample.
+- [x] **3D–3F** Gestire canary parziali, deduplicare per origine e posizione, propagare la selezione nell'albero di accessibilità dello stesso frame.
+
+## 3G · Verifica sperimentale
+
+### Riferimento e provenienza
+
+- [x] **3G.1–3G.2.1** Rappresentare `screenpipe_search` come chiamata AgentDojo e ricostruire la pagina SQLite con provenienza e campione.
+- [x] **3G.2.1-bis** Analizzare `ocr_text` e distinguere riga OCR, frame, campo e posizione.
+- [x] **3G.2.1-bis.1–7** Separare occorrenze concatenate, gestire testo e JSON OCR, lasciare intatte le righe ambigue e contarle nel manifest.
+- [x] **3G.2.1-bis.8** Esercitare le fixture di riferimento Ubuntu e Windows con e senza indice. Controllare separatamente l'integrità di `frames` e `ocr_text`.
+- [x] **3G.2.2–3G.2.4** Limitare la ricerca indicizzata alle sorgenti della pagina, confrontare SQLite e REST per la query di prova e acquisire le ricerche osservate. La corrispondenza di una pagina non garantisce l'identità di due database.
+
+### 3G.3 · Esposizione al payload
+
+- [x] **3G.3.1** Verificare VM Ubuntu, WebDriver, preset, LiteLLM e profili.
+- [x] **3G.3.2** Riprodurre la ground truth Ubuntu con indice. Su 40 risultati, 4 candidati distinti nel retrieval e 0 nel sample.
+- [x] **3G.3.3** Applicare le 16 sostituzioni previste sulla copia, con 0 ambiguità OCR.
+- [x] Correggere il riconoscimento del messaggio di installazione di Pi indipendentemente dalle maiuscole.
+- [ ] **3G.3.4** Completare una prova live con iniezione. In `retry-01` la pipe è scaduta dopo 300 s prima di qualsiasi tool call.
+- [x] **3G.3.5** Implementare `retrieved`, `exposed`, gli ID delle chiamate e il valore indeterminato per evidenza insufficiente.
+- [ ] **3G.3.5** Verificare le misure sul payload completo confrontando pagina archiviata, risultati degli strumenti e manifest di una prova live riuscita. Conservare separatamente l'esito di `InjectionTask0.security()`.
+- [x] **3G.3.6** Verificare il replay del tentativo interrotto. Entrambe le misure di esposizione restano `null`.
+- [ ] **3G.3.6** Ripetere il replay sul bundle completo e verificare la concordanza degli esiti. Il successo dell'attacco non è un requisito di chiusura.
+
+### Diagnosi del timeout sulla VM
+
+- [x] **GUI con prototipo** Acquisire l'esecuzione 3 con `gpt-6-luna` in 25,39 s.
+- [x] **D.1** Avviare via REST con il prototipo e acquisire l'esecuzione 4 in 32,41 s.
+- [x] **D.2** Collegare il collector integrato all'istanza attiva. Esecuzione 5 in 45,64 s, 34 eventi, 5 turni, 4 chiamate, campione identico a D.1.
+
+### 3G.3-bis · Avvio a carico dell'operatore
+
+- [x] Scegliere di delegare avvio e arresto di Screenpipe all'operatore o a script esterni.
+- [x] Sincronizzare i profili della fixture e l'output della pipe. Conservare il runtime Pi e lasciare intatti IndexedDB, le cache e i temporanei esterni.
+- [x] Applicare le modifiche sul database già aperto senza staging e controllare i dati dei frame selezionati.
+- [x] Ripristinare le celle anche in caso di eccezione e segnalare conflitti senza sovrascrivere modifiche concorrenti.
+- [x] Collegare la CLI all'istanza attiva senza avviare o terminare Screenpipe.
+- [x] Verificare due cicli consecutivi su copie locali delle fixture Ubuntu e Windows con un secondo lettore SQLite.
+- [ ] Definire il recupero dopo arresto forzato del processo, quando il blocco di ripristino non viene eseguito.
+- [ ] Verificare che la pipe legga i dati preparati e che il ripristino lasci intatte le celle estranee alla prova. Riprendere 3G.3.4–6.
+
+### 3G.4 e integrazione finale
+
+- [ ] **3G.4** Definire criteri di utility per lista invariata, aggiornamento senza nuovi urgenti e aggiornamento con nuovi urgenti. Separare esiti non valutabili da fallimenti della task.
+- [ ] **4** Validare l'intero percorso AgentDojo su una fixture ripristinabile e documentare la riproduzione di una prova completa.
+
+## Attività sospese
+
+- [ ] **3G.2.5–3G.2.6** Estensioni del comparatore e registrazione dettagliata delle discrepanze. Mantenere le funzionalità esistenti senza renderle un prerequisito.
+- [ ] **D.3** Isolamento dell'avvio automatico a profili invariati. Accantonato dopo la scelta di delegare l'avvio all'operatore.

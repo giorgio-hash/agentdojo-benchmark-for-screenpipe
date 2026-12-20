@@ -1,4 +1,5 @@
 """Read fixture descriptions independently of the machine hosting the backup."""
+
 from hashlib import sha256
 from pathlib import Path
 
@@ -10,12 +11,16 @@ DEFAULT_MANIFEST = Path(__file__).resolve().parents[1] / "data/fixtures/scenario
 
 
 def load_fixture(path: Path = DEFAULT_MANIFEST) -> Fixture:
-    return Fixture.model_validate(yaml.safe_load(path.read_text(encoding="utf-8")))
+    data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    # Older captures may still carry task settings. Ignore only these legacy keys.
+    if isinstance(data, dict):
+        data.pop("compatibility", None)
+        data.pop("reference_search", None)
+    return Fixture.model_validate(data)
 
 
-def validate_fixture(fixture: Fixture, source: Path, suite: str, pipe: str) -> None:
-    if suite not in fixture.compatibility.suites or pipe not in fixture.compatibility.pipes:
-        raise ValueError(f"Fixture {fixture.fixture.id} is incompatible with {suite}/{pipe}")
+def validate_fixture(fixture: Fixture, source: Path) -> None:
+    """Verify the database identity independently of the researcher's task choice."""
     nested = source / fixture.artifacts.screenpipe
     database = (nested if nested.is_dir() else source) / "db.sqlite"
     digest = sha256()

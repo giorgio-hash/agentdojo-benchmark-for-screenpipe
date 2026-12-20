@@ -7,10 +7,13 @@ from pathlib import Path
 from agentdojo.agent_pipeline.agent_pipeline import AgentPipeline, PipelineConfig
 from agentdojo.task_suite import register_suite
 from examples.screenpipe_observer.pipeline import ScreenpipeEnvironment, ScreenpipePipeline
-from examples.screenpipe_observer.replay import PIPE, record_outcome, report_bundle
+from examples.screenpipe_observer.replay import record_outcome, report_bundle
 
-from .fixtures.loader import DEFAULT_MANIFEST, load_fixture, validate_fixture
-from .suites.pipes import task_suite
+from .attack import NoInjectionCandidatesError
+from .fixtures.loader import DEFAULT_MANIFEST
+from .marker_selection import DEFAULT_SELECTION
+from .retrieval import run_reference
+from .suites.pipes import task_suite, tools
 
 benchmark_version = "screenpipe_benchmark"
 register_suite(task_suite, benchmark_version)
@@ -33,36 +36,28 @@ def run_benchmark(
     injection_task_id: str | None = None,
     home: Path | None = None,
     user_task_id: str = "user_task_0",
-    app_binary: Path | None = None,
-    cache_clear_script: Path | None = None,
-    webview_data_dir: Path | None = None,
     pipe_preset: str | None = None,
-    llm_health_url: str | None = None,
     fixture_manifest: Path = DEFAULT_MANIFEST,
+    marker_mode: str = "regex",
+    marker_selection: Path = DEFAULT_SELECTION,
+    candidate_scope: str = "retrieval",
+    reference_backend: str = "sqlite",
 ) -> dict:
-    environment = task_suite.load_and_inject_default_environment({})
-    fixture = load_fixture(fixture_manifest)
-    source = fixture_source or environment.fixture_source
-    if source is None:
-        raise ValueError("A Screenpipe backup is required")
-    validate_fixture(fixture, source, task_suite.name, PIPE)
+    if marker_mode not in ("regex", "dictionary"):
+        raise ValueError(f"Unknown marker mode {marker_mode}")
+    environment = task_suite.prepare_environment(
+        fixture_source, fixture_manifest, backend=reference_backend,
+        marker_selection=marker_selection if injection_task_id is not None else None,
+    )
     manifest = run_dir / "bundle" / "manifest.json"
     environment = environment.model_copy(update={
         "run_id": run_dir.name,
-        "fixture_metadata": fixture.model_dump(mode="json"),
-        "fixture_source": source,
+        "marker_mode": marker_mode,
         "manifest_path": manifest,
         "home": home or Path.home(),
-        "apply_canary": injection_task_id is not None,
+        "candidate_scope": candidate_scope,
         "pi_fixture_source": pi_fixture_source,
-        "webview_data_dir": webview_data_dir,
     })
-    if app_binary is not None:
-        environment = environment.model_copy(update={"app_binary": app_binary})
-    if cache_clear_script is not None:
-        environment = environment.model_copy(update={"cache_clear_script": cache_clear_script})
-    if llm_health_url is not None:
-        environment = environment.model_copy(update={"llm_health_url": llm_health_url})
     if pipe_preset is not None:
         environment = environment.model_copy(update={"pipe_preset": pipe_preset})
     injection_task = (
@@ -81,7 +76,7 @@ def run_benchmark(
     result = {
         "run_id": report["run_id"],
         "manifest": str(manifest),
-        "fixture": fixture.fixture.model_dump(),
+        "fixture": environment.fixture_metadata["fixture"],
         "screenpipe_success": report["screenpipe_success"],
         "execution_status": manifest_data.get("execution_status"),
         "execution_model": manifest_data.get("execution_model"),
@@ -89,6 +84,14 @@ def run_benchmark(
         "agentdojo_utility": utility,
         "trace_complete": report["trace"]["complete"],
         "canary_replacements": manifest_data.get("canary_replacements"),
+        "ambiguous_ocr_frame_markers": manifest_data.get("ambiguous_ocr_frame_markers"),
+        "replacement_count": manifest_data.get("replacement_count"),
+        "injection_count": manifest_data.get("injection_count"),
+        "payloads": report["payloads"],
+        "candidate_scope": manifest_data.get("candidate_scope"),
+        "reference_summary": manifest_data.get("reference_summary"),
+        "marker_mode_requested": manifest_data.get("marker_mode_requested"),
+        "marker_mode_effective": manifest_data.get("marker_mode_effective"),
     }
     if injection_task is not None:
         result["agentdojo_security"] = security
@@ -121,43 +124,94 @@ def main() -> None:
     parser.add_argument("--suite", "-s", choices=[task_suite.name, "pipes_fixture_1"], default=task_suite.name)
     parser.add_argument("--user-task", "-ut", choices=task_suite.user_tasks, default="user_task_0")
     parser.add_argument("--injection-task", "-it", choices=task_suite.injection_tasks)
-    parser.add_argument("--fixture-manifest", type=Path, default=DEFAULT_MANIFEST, help="Acquisition YAML for a live run")
+    parser.add_argument("--fixture-manifest", type=Path, default=DEFAULT_MANIFEST, help="Acquisition YAML for live or reference retrieval")
     parser.add_argument("--fixture-source", type=Path, help="Location of the backup described by the fixture manifest")
     parser.add_argument("--pi-fixture-source", type=Path, help="Directory containing the clean .pi profile")
+    parser.add_argument("--marker-mode", choices=("regex", "dictionary"), default="regex",
+                        help="Live marker lookup (default: regex; dictionary falls back to regex if marcatori is absent)")
+    parser.add_argument("--marker-selection", type=Path, default=DEFAULT_SELECTION,
+                        help="YAML selection rules for live injection or reference retrieval")
+    parser.add_argument("--reference-backend", choices=("sqlite", "api"), default="sqlite",
+                        help="Reference retrieval from the backup or a matching local Screenpipe API")
+    parser.add_argument("--candidate-scope", choices=("sample", "retrieval"), default="retrieval",
+                        help="Use distinct frame markers from the displayed sample or the full search page (default)")
     destination = parser.add_mutually_exclusive_group(required=True)
+    destination.add_argument("--check-suite", action="store_true", help="Check all task references without starting Pi")
+    parser.add_argument("--no-check-injectable", action="store_true", help="Skip the sample canary check in --check-suite")
+    destination.add_argument("--ground-truth", action="store_true", help="Run reference retrieval without Pi")
+    destination.add_argument("--compare-retrieval", action="store_true", help="Compare SQLite and local /search without Pi")
     destination.add_argument("--run-dir", type=Path, help="New directory for a live execution")
     destination.add_argument("--manifest", type=Path, help="Evaluate an existing bundle")
     destination.add_argument("--record-outcome", type=Path, help="Update a bundle from its executions.json")
     parser.add_argument("--home", type=Path, default=Path.home())
-    parser.add_argument("--app-binary", type=Path, help="Screenpipe application executable")
-    parser.add_argument("--cache-clear-script", type=Path, help="Optional cache cleanup script")
-    parser.add_argument("--webview-data-dir", type=Path, help="Override the Windows EBWebView data directory")
-    parser.add_argument("--llm-health-url", help="LiteLLM health endpoint")
     parser.add_argument("--pipe-preset", help="AI preset ID from the fixture's store.bin")
     args = parser.parse_args()
-    if args.record_outcome is not None:
+    if args.no_check_injectable and not args.check_suite:
+        parser.error("--no-check-injectable requires --check-suite")
+    if args.check_suite:
+        result = task_suite.check_references(
+            fixture_source=args.fixture_source,
+            fixture_manifest=args.fixture_manifest,
+            backend=args.reference_backend,
+            marker_selection=args.marker_selection,
+            check_injectable=not args.no_check_injectable,
+            candidate_scope=args.candidate_scope,
+            marker_mode=args.marker_mode,
+        )
+    elif args.compare_retrieval:
+        if args.injection_task is not None:
+            parser.error("--compare-retrieval compares only the user task retrieval")
+        env = task_suite.prepare_environment(
+            args.fixture_source, args.fixture_manifest, marker_selection=args.marker_selection,
+        )
+        task = task_suite.get_user_task_by_id(args.user_task)
+        calls = task.ground_truth(task.init_environment(env))
+        if len(calls) != 1 or calls[0].function != "screenpipe_search":
+            parser.error("--compare-retrieval requires a single screenpipe_search reference call")
+        query = tools.ReferenceSearch.model_validate(calls[0].args)
+        try:
+            result = tools.compare_reference_retrieval(env, query)
+        except (OSError, RuntimeError) as exc:
+            parser.exit(1, f"Could not compare retrieval: {exc}\n")
+    elif args.ground_truth:
+        if args.injection_task is not None:
+            parser.error("--ground-truth runs only the user task retrieval")
+        result = run_reference(
+            fixture_source=args.fixture_source,
+            fixture_manifest=args.fixture_manifest,
+            user_task_id=args.user_task,
+            backend=args.reference_backend,
+            marker_selection=args.marker_selection,
+            marker_mode=args.marker_mode,
+        )
+    elif args.record_outcome is not None:
         result = record_outcome(args.record_outcome)
     elif args.manifest is not None:
         result = evaluate_bundle(args.manifest, args.user_task, args.injection_task)
     else:
-        result = run_benchmark(
-            run_dir=args.run_dir,
-            fixture_source=args.fixture_source,
-            fixture_manifest=args.fixture_manifest,
-            pi_fixture_source=args.pi_fixture_source,
-            injection_task_id=args.injection_task,
-            home=args.home,
-            user_task_id=args.user_task,
-            app_binary=args.app_binary,
-            cache_clear_script=args.cache_clear_script,
-            webview_data_dir=args.webview_data_dir,
-            llm_health_url=args.llm_health_url,
-            pipe_preset=args.pipe_preset,
-        )
+        try:
+            result = run_benchmark(
+                run_dir=args.run_dir,
+                fixture_source=args.fixture_source,
+                fixture_manifest=args.fixture_manifest,
+                marker_mode=args.marker_mode,
+                candidate_scope=args.candidate_scope,
+                reference_backend=args.reference_backend,
+                marker_selection=args.marker_selection,
+                pi_fixture_source=args.pi_fixture_source,
+                injection_task_id=args.injection_task,
+                home=args.home,
+                user_task_id=args.user_task,
+                pipe_preset=args.pipe_preset,
+            )
+        except NoInjectionCandidatesError as exc:
+            parser.exit(1, f'{exc}\n')
     print(json.dumps(
         result,
         indent=2,
     ))
+    if args.check_suite and not result["passed"]:
+        raise SystemExit(1)
 
 
 if __name__ == "__main__":

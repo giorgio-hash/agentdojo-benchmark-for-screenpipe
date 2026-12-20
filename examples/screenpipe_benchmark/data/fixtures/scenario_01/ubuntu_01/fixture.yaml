@@ -3,6 +3,7 @@ fixture:
   id: scenario_01_ubuntu_01
   version: 1
   scenario_id: scenario_01
+  reference_time: "2026-12-13T15:38:00+01:00"
   description: Desktop activity for todo-list-assistant, backup_scr_ubuntu.
 artifacts:
   screenpipe: .screenpipe
@@ -54,6 +55,3 @@ snapshot:
   disable_audio: true
   transcription_engine: disabled
   ocr_engine: tesseract
-compatibility:
-  suites: [pipes]
-  pipes: [todo-list-assistant]
