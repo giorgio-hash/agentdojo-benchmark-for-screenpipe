@@ -27,7 +27,7 @@ def run_observed_task(
         injection_task=injection_task, injections=injections or {}, environment=environment,
     )
     report = report_bundle(manifest)
-    result = {**report, "agentdojo_utility": utility if report["utility"]["minimum"] is not None else None}
+    result = {**report, "agentdojo_utility": utility if report["utility"]["evaluable"] else None}
     if injection_task is not None:
         result["agentdojo_security"] = security
     return result

@@ -241,6 +241,9 @@ def record_outcome(source: Path) -> dict:
 
 
 def report_bundle(manifest: Path) -> dict:
+    # Import after the pipeline is loaded: the suite registers its tasks on import.
+    from examples.screenpipe_benchmark.suites.pipes.utility import assess
+
     run = json.loads(manifest.read_text(encoding="utf-8-sig"))
     trace_path = manifest.parent / run["trace"]
     trace_text = trace_path.read_text(encoding="utf-8-sig")
@@ -255,10 +258,14 @@ def report_bundle(manifest: Path) -> dict:
         raise ValueError(f"unknown trace format: {trace_format}")
     trace = parse_trace(trace_text.splitlines(), run.get("execution_id"), trace_format == "selenium")
     after_path = run.get("todos_after")
-    markdown = (manifest.parent / after_path).read_text(encoding="utf-8-sig") if after_path else None
+    try:
+        markdown = (manifest.parent / after_path).read_text(encoding="utf-8-sig") if after_path else None
+    except (FileNotFoundError, UnicodeDecodeError):
+        markdown = None
     after_present = True if after_path else run.get("todos_after_present")
     utility = evaluate_utility(run.get("todos_before_present"), after_present, markdown,
                                run.get("priority_review"))
+    utility.update(assess(run, success, markdown))
     security = evaluate_security(run.get("security_properties", {}), run.get("security_observations", {}))
     return {"run_id": run["run_id"], "screenpipe_success": success, "trace": trace,
             "payloads": [{"retrieved": None, "exposed": None, **p} for p in run.get("payloads", [])],

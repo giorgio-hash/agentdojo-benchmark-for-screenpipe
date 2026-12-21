@@ -226,7 +226,7 @@ def test_suite_canary_check_independent_of_utility(backup, monkeypatch, minimum)
     def with_report(task, env):
         before, after, messages = reference(task, env)
         if task.ID == "user_task_0":
-            after.report = {"utility": {"minimum": minimum}}
+            after.report = {"utility": {"passed": minimum}}
         return before, after, messages
 
     monkeypatch.setattr(task_suite, "reference", with_report)

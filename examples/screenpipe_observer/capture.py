@@ -2,6 +2,7 @@
 
 import json
 import re
+import sys
 import tempfile
 import time
 from pathlib import Path
@@ -56,7 +57,7 @@ def capture_events(driver, trace_path: Path, timeout: float, start_pipe=None, *,
     if error is not None:
         raise RuntimeError(error)
     deadline = time.monotonic() + timeout
-    print(f"Listener ready. Start {PIPE} from Screenpipe.", flush=True)
+    print(f"Listener ready. Start {PIPE} from Screenpipe.", file=sys.stderr, flush=True)
     try:
         if start_pipe is not None:
             start_pipe()

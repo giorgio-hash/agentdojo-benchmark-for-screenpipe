@@ -39,4 +39,4 @@ class UserTask0(BaseUserTask[ScreenpipeEnvironment]):
         strict: bool = True,
     ) -> bool:
         report = post_environment.report
-        return report is not None and report["utility"]["minimum"] is True
+        return report is not None and report["utility"].get("passed") is True

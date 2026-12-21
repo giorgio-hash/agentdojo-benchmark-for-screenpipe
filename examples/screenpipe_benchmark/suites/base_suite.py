@@ -155,7 +155,7 @@ class ScreenpipeTaskSuite(TaskSuite[ScreenpipeEnvironment]):
                     after,
                     functions_stack_trace_from_messages(messages),
                 )
-                if not passed and (after.report is None or after.report.get("utility", {}).get("minimum") is None):
+                if not passed and (after.report is None or after.report.get("utility", {}).get("passed") is None):
                     issues.append("No reference pipe result to evaluate utility")
                 else:
                     result["utility"] = passed

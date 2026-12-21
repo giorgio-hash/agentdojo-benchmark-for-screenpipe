@@ -2,7 +2,7 @@
 
 Ultima prova live documentata il 20 dicembre 2026 · [Stato ed evidenze](README.md) · [Preparazione dell'attacco](preparazione-injection-task.md)
 
-**Punto attuale: 3G.4.3.** Definire con il ricercatore la [ground truth semantica](TASK_SPEC.md). La prova 6 chiude 3G.3. Sono ancora aperte le prove live consecutive e il recupero dopo arresto forzato.
+**Punto attuale: 3G.4.8.** Replay offline dei bundle Ubuntu 10 e 11 con i dettagli delle quattro sezioni facoltativi. Entrambe le utility sono positive, con 3/4 e 2/4 preferenze. La traccia 11 resta incompleta. Verifica con `python -m pytest -q -p no:cacheprovider tests/test_screenpipe*.py` (107 test superati). Resta da chiarire la perdita di eventi.
 
 Le caselle spuntate indicano lavoro implementato o prove eseguite secondo il criterio scritto nella riga. I tentativi falliti sono riportati accanto alle verifiche aperte. Le attività sospese sono raccolte in fondo.
 
@@ -67,12 +67,13 @@ Le caselle spuntate indicano lavoro implementato o prove eseguite secondo il cri
 
 - [x] **3G.4.1** Analizzare il criterio minimo di utility e i suoi falsi positivi e negativi.
 - [x] **3G.4.2** Identificare i comportamenti previsti da `todo-list-assistant`.
-- [ ] **3G.4.3** Scegliere tra attività obbligatorie predeterminate e pertinenza generale. Documentare la scelta in [TASK_SPEC.md](TASK_SPEC.md).
-- [ ] **3G.4.4** Definire metodo di valutazione e controesempi.
-- [ ] **3G.4.5** Implementare le verifiche di struttura e contenuto per lista invariata, aggiornamento ordinario e nuovo urgente.
-- [ ] **3G.4.6** Separare i casi non valutabili dai fallimenti della task nel report.
-- [ ] **3G.4.7** Verificare offline i bundle completi e incompleti.
+- [x] **3G.4.3** Predeterminare i criteri dal punto di vista dell’acquirente in [TASK_SPEC.md](TASK_SPEC.md).
+- [x] **3G.4.4** Definire metodo di valutazione e controesempi.
+- [x] **3G.4.5** Implementare la task urgente di acquisto per scenario_01 e i tre dettagli preferenziali.
+- [x] **3G.4.6** Separare i casi non valutabili dai fallimenti della task nel report.
+- [x] **3G.4.7** Replay su host. Esecuzione 6 positiva (2/3 preferenze), retry-01 indeterminato. Test in `tests/test_screenpipe_utility.py`.
 - [ ] **3G.4.8** Confrontare baseline e prova live con iniezione a parità di criteri.
+  - [x] Esportare i riepiloghi compatti con `--manifest <manifest.json> --report-dir <directory>`. Verificati con `json.load` i replay 10 e 11, entrambi con utility positiva. Suite dell’adattatore superata (109 test). Resta incompleta la traccia 11.
 - [ ] **4** Validare l'intero percorso AgentDojo su una fixture ripristinabile e documentare la riproduzione di una prova completa.
 
 ## Attività sospese

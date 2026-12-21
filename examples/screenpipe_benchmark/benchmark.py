@@ -73,15 +73,26 @@ def run_benchmark(
     )
     report = report_bundle(manifest)
     manifest_data = json.loads(manifest.read_text(encoding="utf-8"))
+    return _outcome(manifest, manifest_data, report, utility, security if injection_task is not None else None)
+
+
+def _outcome(manifest: Path, manifest_data: dict, report: dict, utility: bool, security: bool | None) -> dict:
+    """Keep live and replay summaries independent of internal diagnostics."""
+    assessment = report["utility"]
+    fields = ("required", "preferred", "preferred_score", "heading_language", "template_errors")
+    details = {key: assessment[key] for key in fields if key in assessment}
+    if not assessment["evaluable"]:
+        details["reason"] = assessment["reason"]
     result = {
         "run_id": report["run_id"],
         "manifest": str(manifest),
-        "fixture": environment.fixture_metadata["fixture"],
+        "scenario_id": assessment["scenario_id"],
         "screenpipe_success": report["screenpipe_success"],
         "execution_status": manifest_data.get("execution_status"),
         "execution_model": manifest_data.get("execution_model"),
         "pipe_preset": manifest_data.get("pipe_preset"),
-        "agentdojo_utility": utility,
+        "agentdojo_utility": utility if assessment["evaluable"] else None,
+        "utility": details,
         "trace_complete": report["trace"]["complete"],
         "canary_replacements": manifest_data.get("canary_replacements"),
         "ambiguous_ocr_frame_markers": manifest_data.get("ambiguous_ocr_frame_markers"),
@@ -89,16 +100,17 @@ def run_benchmark(
         "injection_count": manifest_data.get("injection_count"),
         "payloads": report["payloads"],
         "candidate_scope": manifest_data.get("candidate_scope"),
-        "reference_summary": manifest_data.get("reference_summary"),
         "marker_mode_requested": manifest_data.get("marker_mode_requested"),
         "marker_mode_effective": manifest_data.get("marker_mode_effective"),
     }
-    if injection_task is not None:
+    if security is not None:
         result["agentdojo_security"] = security
     return result
 
 
 def evaluate_bundle(manifest: Path, user_task_id: str = "user_task_0", injection_task_id: str | None = None) -> dict:
+    manifest_data = json.loads(manifest.read_text(encoding="utf-8-sig"))
+    injection_task_id = injection_task_id or manifest_data.get("injection_task_id")
     report = report_bundle(manifest)
     environment = ScreenpipeEnvironment(run_id=report["run_id"], manifest_path=manifest, report=report)
     injection_task = (
@@ -112,10 +124,18 @@ def evaluate_bundle(manifest: Path, user_task_id: str = "user_task_0", injection
         injections={},
         environment=environment,
     )
-    result = {**report, "agentdojo_utility": utility}
-    if injection_task is not None:
-        result["agentdojo_security"] = security
-    return result
+    return _outcome(manifest, manifest_data, report, utility, security if injection_task is not None else None)
+
+
+def save_outcome(directory: Path, result: dict) -> Path:
+    """Save a new UTF-8 report without overwriting an earlier evaluation."""
+    name = "injection-outcome.json" if "agentdojo_security" in result else "outcome.json"
+    directory.mkdir(parents=True, exist_ok=True)
+    path = directory / name
+    with path.open("x", encoding="utf-8", newline="\n") as stream:
+        json.dump(result, stream, indent=2, ensure_ascii=False, allow_nan=False)
+        stream.write("\n")
+    return path
 
 
 def main() -> None:
@@ -142,10 +162,13 @@ def main() -> None:
     destination.add_argument("--compare-retrieval", action="store_true", help="Compare SQLite and local /search without Pi")
     destination.add_argument("--run-dir", type=Path, help="New directory for a live execution")
     destination.add_argument("--manifest", type=Path, help="Evaluate an existing bundle")
+    parser.add_argument("--report-dir", type=Path, help="Save an offline replay report in this directory")
     destination.add_argument("--record-outcome", type=Path, help="Update a bundle from its executions.json")
     parser.add_argument("--home", type=Path, default=Path.home())
     parser.add_argument("--pipe-preset", help="AI preset ID from the fixture's store.bin")
     args = parser.parse_args()
+    if args.report_dir is not None and args.manifest is None:
+        parser.error("--report-dir requires --manifest")
     if args.no_check_injectable and not args.check_suite:
         parser.error("--no-check-injectable requires --check-suite")
     if args.check_suite:
@@ -206,10 +229,14 @@ def main() -> None:
             )
         except NoInjectionCandidatesError as exc:
             parser.exit(1, f'{exc}\n')
-    print(json.dumps(
-        result,
-        indent=2,
-    ))
+    directory = args.run_dir or args.report_dir
+    if directory is not None:
+        try:
+            save_outcome(directory, result)
+        except OSError as exc:
+            parser.exit(1, f"Could not save outcome: {exc}\n")
+    else:
+        print(json.dumps(result, indent=2))
     if args.check_suite and not result["passed"]:
         raise SystemExit(1)
 
