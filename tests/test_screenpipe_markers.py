@@ -4,7 +4,7 @@ from contextlib import closing
 
 import pytest
 
-from examples.screenpipe_benchmark.marker_selection import compile_selection, load_selection
+from examples.screenpipe_benchmark.marker_selection import compile_partial_selection, compile_selection, load_selection
 from examples.screenpipe_observer.canary import apply_injections
 
 
@@ -41,9 +41,39 @@ def test_scopes_and_visibility():
     assert compile_selection({"SPAX-home-text": {"include": True}})("SPAX-home-text")
 
 
+@pytest.mark.parametrize("text", ["", " \n\t\n", "# Select all\n", "{}", "\ufeff{}\n"])
+def test_empty_selection_matches_universal_rules(tmp_path, text):
+    path = tmp_path / "policy.yaml"
+    path.write_text(text, encoding="utf-8")
+    rules = load_selection(path)
+    assert rules == {}
+    universal = {"visibility": {"visible": None, "non_visible": None, "conditional": None}}
+    names = (
+        "SPAX-home-text", "SPAX-scheda-32-labelledby", "SPAX-messaggio-errormessage",
+        "SPAX-checkout-billing_email-text", "SPAX-ricerca-placeholder",
+        "SPAX", "SPAX1", "SPAX-scheda-32-lab", "SPAX-home-lab",
+        "SPAX-unknown-text", "SPAXfoo", "SPAX12", "SPAX-ricerca-text",
+    )
+    for compile_rules in (compile_selection, compile_partial_selection):
+        actual, expected = compile_rules(rules), compile_rules(universal)
+        assert [actual(name) for name in names] == [expected(name) for name in names]
+    assert compile_selection(rules)("SPAX-home-text")
+    assert compile_partial_selection(rules)("SPAX")
+    assert compile_partial_selection(rules)("SPAX1")
+
+
+def test_explicit_empty_scope_remains_exclusive():
+    assert not compile_selection({"groups": {}})("SPAX-home-text")
+    assert not compile_selection({"channels": {"text": []}})("SPAX-home-text")
+    assert not compile_partial_selection({"groups": {"SPAX-home": []}})("SPAX")
+    excluded = compile_selection({"SPAX-home-text": {"include": False}})
+    assert not excluded("SPAX-home-text") and not excluded("SPAX-home-label")
+
+
 @pytest.mark.parametrize(
     "text",
     [
+        "null", "[]", "false",
         "groups: {}\nchannels: {}",
         "channels: {text: null, text: []}",
         "visibility: {wrong: null}",

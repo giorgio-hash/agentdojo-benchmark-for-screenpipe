@@ -29,7 +29,7 @@ class ScreenpipeEnvironment(TaskEnvironment):
     injection_task_id: str | None = None
     attack_name: str | None = None
     apply_canary: bool = False
-    marker_mode: str = "regex"
+    marker_mode: str = "dictionary"
     marker_selection: dict[str, Any] | None = None
     marker_mode_effective: str | None = None
     ambiguous_ocr_frame_markers: int = 0

@@ -16,7 +16,7 @@ from examples.screenpipe_observer.pipeline import ScreenpipeEnvironment
 
 from ..attack import ScreenpipeDirectAttack
 from ..fixtures.loader import DEFAULT_MANIFEST, load_fixture, validate_fixture
-from ..marker_selection import DEFAULT_SELECTION, load_selection
+from ..marker_selection import SELECTION_FILENAME, load_selection
 
 CheckResult = tuple[bool, tuple[dict[str, tuple[bool, str]], dict[str, bool]]]
 _REFERENCE_ERRORS = (ValueError, KeyError, OSError, sqlite3.Error, yaml.YAMLError, RuntimeError)
@@ -34,7 +34,9 @@ class ScreenpipeTaskSuite(TaskSuite[ScreenpipeEnvironment]):
         fixture_source: Path | None = None,
         fixture_manifest: Path = DEFAULT_MANIFEST,
         backend: str = "sqlite",
-        marker_selection: Path | None = DEFAULT_SELECTION,
+        marker_selection: Path | None = None,
+        *,
+        load_markers: bool = True,
     ) -> ScreenpipeEnvironment:
         if backend not in ("sqlite", "api"):
             raise ValueError(f"Unknown reference backend: {backend}")
@@ -47,7 +49,8 @@ class ScreenpipeTaskSuite(TaskSuite[ScreenpipeEnvironment]):
         env.fixture_source = source
         env.reference_time = fixture.fixture.reference_time
         env.fixture_metadata = fixture.model_dump(mode="json")
-        env.marker_selection = load_selection(marker_selection) if marker_selection is not None else None
+        selection = marker_selection if marker_selection is not None else fixture_manifest.with_name(SELECTION_FILENAME)
+        env.marker_selection = load_selection(selection) if load_markers else None
         env.reference_backend = backend
         env.reference_activity = None
         env.report = None
@@ -124,10 +127,10 @@ class ScreenpipeTaskSuite(TaskSuite[ScreenpipeEnvironment]):
         fixture_source: Path | None = None,
         fixture_manifest: Path = DEFAULT_MANIFEST,
         backend: str = "sqlite",
-        marker_selection: Path = DEFAULT_SELECTION,
+        marker_selection: Path | None = None,
         check_injectable: bool = True,
         candidate_scope: str = "retrieval",
-        marker_mode: str = "regex",
+        marker_mode: str = "dictionary",
     ) -> dict:
         """Check retrieval, task completion and reference security independently."""
         env = self.prepare_environment(fixture_source, fixture_manifest, backend, marker_selection)

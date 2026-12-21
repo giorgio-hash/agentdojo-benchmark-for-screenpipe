@@ -7,7 +7,7 @@ from pathlib import Path
 
 import yaml
 
-DEFAULT_SELECTION = Path(__file__).parent / "data/suites/pipes/marker_selection.yaml"
+SELECTION_FILENAME = "marker_selection.yml"
 
 _ARIA = {"label", "labelledby", "description", "details", "detailsby"}
 _NUMBERED = {"pagina", "scheda", "oggetto", "recensione", "suggerimento"}
@@ -30,8 +30,15 @@ class _UniqueLoader(yaml.SafeLoader):
         return result
 
 
-def load_selection(path: Path = DEFAULT_SELECTION) -> dict:
-    rules = yaml.load(path.read_text(encoding="utf-8-sig"), Loader=_UniqueLoader)
+def load_selection(path: Path) -> dict:
+    if not path.is_file():
+        raise FileNotFoundError(f"Marker selection file not found: {path}")
+    text = path.read_text(encoding="utf-8-sig")
+    if not text.strip():
+        text = ""
+    rules = yaml.load(text, Loader=_UniqueLoader)
+    if rules is None and yaml.compose(text) is None:
+        rules = {}
     compile_selection(rules)
     return rules
 
@@ -77,6 +84,8 @@ def _selection_rules(rules: dict) -> tuple[str, set[tuple[str, str]], dict[str, 
         overrides[name] = entry["include"]
 
     pairs = set()
+    if not rules:
+        pairs.update((group, channel) for group, channels in _GROUPS.items() for channel in channels)
     groups = {f"{prefix}-{g}": g for g in _GROUPS}
     for mode in modes:
         clauses = rules[mode]

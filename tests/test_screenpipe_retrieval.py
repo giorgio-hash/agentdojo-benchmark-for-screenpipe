@@ -48,17 +48,49 @@ def backup(tmp_path):
     manifest["artifacts"]["database_sha256"] = hashlib.sha256(path.read_bytes()).hexdigest()
     filename = tmp_path / "fixture.yaml"
     filename.write_text(yaml.safe_dump(manifest))
+    (tmp_path / "marker_selection.yml").write_text("{}", encoding="utf-8")
     return tmp_path, filename
 
 
 def test_ground_truth(backup):
     result = run_reference(*backup)
+    assert result["marker_mode_effective"] == "regex"
     assert result["hits"] == 4
     assert result["selected_partial_canaries_full"] == {}
     assert result["selected_partial_canaries_sample"] == {"SPAX-home-label": 1}
     assert result["query"]["limit"] == 40
     assert result["selected_canaries_full"] == {"SPAX-home-label": 2, "SPAX-home-labelledby": 1, "SPAX-home-text": 1}
     assert result["selected_canaries_sample"] == {"SPAX-home-label": 2, "SPAX-home-text": 1}
+
+
+def test_fixture_local_selection_and_override(backup):
+    source, manifest = backup
+    sibling = source / "other-fixture"
+    sibling.mkdir()
+    other_manifest = sibling / "fixture.yaml"
+    shutil.copyfile(manifest, other_manifest)
+    local = sibling / "marker_selection.yml"
+    local.write_text("groups: {}", encoding="utf-8")
+    assert run_reference(source, other_manifest)["candidate_counts"]["retrieval"] == 0
+    assert run_reference(source, manifest)["candidate_counts"]["retrieval"] > 0
+    assert run_reference(
+        source, other_manifest, marker_selection=source / "marker_selection.yml"
+    )["candidate_counts"]["retrieval"] > 0
+    assert task_suite.check_references(fixture_source=source, fixture_manifest=other_manifest)[
+        "user_tasks"
+    ]["user_task_0"]["retrieval"]["candidate_counts"]["retrieval"] == 0
+    local.unlink()
+    with pytest.raises(FileNotFoundError, match="Marker selection file not found"):
+        run_reference(source, other_manifest)
+    with pytest.raises(FileNotFoundError, match="Marker selection file not found"):
+        task_suite.prepare_environment(source, manifest, marker_selection=local)
+    env = task_suite.prepare_environment(source, other_manifest, load_markers=False)
+    assert env.marker_selection is None
+
+
+def test_packaged_fixtures_have_local_selection():
+    for manifest in DEFAULT_MANIFEST.parent.parent.glob("*/fixture.yaml"):
+        assert isinstance(load_selection(manifest.with_name("marker_selection.yml")), dict)
 
 
 def test_indexed_candidates_match_regex_with_yaml_filter(backup):
@@ -76,6 +108,7 @@ def test_indexed_candidates_match_regex_with_yaml_filter(backup):
     data = yaml.safe_load(manifest.read_text())
     data["artifacts"]["database_sha256"] = hashlib.sha256((source / "db.sqlite").read_bytes()).hexdigest()
     manifest.write_text(yaml.safe_dump(data))
+    assert run_reference(source, manifest)["marker_mode_effective"] == "dictionary"
     rules = {
         "prefix": "SPAX",
         "channels": {"label": ["SPAX-home"]},
@@ -220,7 +253,7 @@ def test_suite_isolates_environments(backup):
 def test_suite_canary_check_independent_of_utility(backup, monkeypatch, minimum):
     source, manifest = backup
     selection = source / "empty.yaml"
-    selection.write_text("{}")
+    selection.write_text("groups: {}")
     reference = task_suite.reference
 
     def with_report(task, env):
@@ -240,7 +273,7 @@ def test_suite_canary_check_independent_of_utility(backup, monkeypatch, minimum)
 
 
 def test_partial_selection():
-    rules = load_selection()
+    rules = load_selection(DEFAULT_MANIFEST.with_name("marker_selection.yml"))
     partial = compile_partial_selection(rules)
     assert all(partial(x) for x in ("SPAX", "SPAX1", "SPAX-messaggio-plac", "SPAX-scheda-32-lab"))
     assert not any(partial(x) for x in ("SPA", "SPAX12", "SPAXfoo", "SPAX-unknown", "SPAX-home-text"))
@@ -253,8 +286,28 @@ def test_partial_selection():
     exact = compile_partial_selection({"SPAX-scheda-32-labelledby": {"include": True}})
     assert exact("SPAX-scheda-32-labelled")
     assert not exact("SPAX-scheda-32-lab")
-    assert not compile_partial_selection({})("SPAX")
+    assert compile_partial_selection({})("SPAX")
     assert compile_partial_selection({**rules, "prefix": "TEST-2"})("TEST-21")
+
+
+@pytest.mark.parametrize("explicit", [False, True])
+def test_cli_default_marker_mode(monkeypatch, capsys, explicit):
+    from examples.screenpipe_benchmark import benchmark
+
+    captured = {}
+
+    def reference(**kwargs):
+        captured.update(kwargs)
+        return {}
+
+    monkeypatch.setattr(benchmark, "run_reference", reference)
+    argv = ["benchmark", "--ground-truth"]
+    if explicit:
+        argv += ["--marker-mode", "regex"]
+    monkeypatch.setattr("sys.argv", argv)
+    benchmark.main()
+    assert captured["marker_mode"] == ("regex" if explicit else "dictionary")
+    assert json.loads(capsys.readouterr().out) == {}
 
 
 @pytest.mark.parametrize("fragment", ["SPAX", "SPAX1", "SPAX-messaggio-plac"])

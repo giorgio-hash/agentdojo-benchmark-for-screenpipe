@@ -9,7 +9,7 @@ from pathlib import Path
 from agentdojo.types import get_text_content_as_str
 
 from .fixtures.loader import DEFAULT_MANIFEST
-from .marker_selection import DEFAULT_SELECTION, compile_partial_selection, compile_selection, marker_tokens
+from .marker_selection import compile_partial_selection, compile_selection, marker_tokens
 
 
 def _indexed_tokens(env, data, prefix):
@@ -54,8 +54,8 @@ def run_reference(
     fixture_manifest: Path = DEFAULT_MANIFEST,
     user_task_id: str = "user_task_0",
     backend: str = "sqlite",
-    marker_selection: Path = DEFAULT_SELECTION,
-    marker_mode: str = "regex",
+    marker_selection: Path | None = None,
+    marker_mode: str = "dictionary",
 ) -> dict:
     from .suites.pipes import task_suite
 

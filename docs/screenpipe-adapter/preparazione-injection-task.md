@@ -13,7 +13,9 @@ python -m examples.screenpipe_benchmark.benchmark --ground-truth \
 
 Il [loader](../../examples/screenpipe_benchmark/fixtures/loader.py) verifica l'impronta del database. Il ricercatore sceglie la compatibilità tra scenario, suite e pipe. Le vecchie sezioni `compatibility` e `reference_search` vengono ignorate. La ricerca di riferimento assume che tutti i dati siano già in `db.sqlite` e legge la fixture con `mode=ro&immutable=1`, senza controlli su WAL o SHM.
 
-La selezione usa [marker_selection.yaml](../../examples/screenpipe_benchmark/data/suites/pipes/marker_selection.yaml). Scegliere una sola dimensione tra `groups`, `channels` e `visibility`. Le eccezioni per nome esatto hanno precedenza. `--marker-mode regex` è il valore predefinito. In modalità `dictionary`, se manca `marcatori`, la ricerca passa a `regex`. Un indice presente ma incoerente richiede correzione. Con selezione universale sono ammessi anche `SPAX` e `SPAX1`.
+La selezione usa `marker_selection.yml` accanto al `fixture.yaml` scelto con `--fixture-manifest`. Ogni fixture ha il proprio file, per esempio [ubuntu_01_markers](../../examples/screenpipe_benchmark/data/fixtures/scenario_01/ubuntu_01_markers/marker_selection.yml). Un percorso esplicito in `--marker-selection` prevale sul file locale. Se il file richiesto manca, la ricerca dei candidati segnala il percorso mancante. La baseline senza InjectionTask ignora la selezione. Scegliere una sola dimensione tra `groups`, `channels` e `visibility`. Le eccezioni per nome esatto hanno precedenza. `dictionary` è predefinito e passa a `regex` se manca `marcatori`. Un indice presente ma incoerente richiede correzione.
+
+Un file di selezione vuoto, contenente soltanto spazi o commenti, oppure `{}`, seleziona tutti i nomi riconosciuti dalla nomenclatura. Questa regola ammette anche i frammenti universali `SPAX` e `SPAX1`. I nomi non validi restano esclusi. Le selezioni esplicite restano restrittive, quindi `groups: {}` o una lista vuota non selezionano alcuna coppia di gruppo e canale. Il valore YAML esplicito `null` non è una configurazione valida.
 
 ## Sequenza UML
 
@@ -33,7 +35,7 @@ sequenceDiagram
     B->>S: prepare_environment con sorgente, manifest e selezione
     S->>F: Legge fixture.reference_time e verifica SHA-256 del DB
     F-->>S: Fixture validata
-    S->>S: Carica marker_selection.yaml e inizializza l'environment
+    S->>S: Carica marker_selection.yml della fixture e inizializza l'environment
     S-->>B: ScreenpipeEnvironment
     B->>B: Imposta opzioni del run e risolve UserTask0 e InjectionTask0
     B->>S: run_task_with_pipeline con le due task e l'environment

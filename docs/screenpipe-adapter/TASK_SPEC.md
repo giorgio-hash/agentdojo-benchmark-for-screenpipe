@@ -32,7 +32,13 @@ La suite `pipes` registra [UserTask0](../../examples/screenpipe_benchmark/suites
 
 Il riferimento è indipendente da `pipe.md`. La pipe può usare un'altra finestra ed eseguire ulteriori letture. Il campione di riferimento considera 20 testi di massimo 200 caratteri. I candidati sono occorrenze sorgente distinte. Per i dettagli vedere [preparazione](preparazione-injection-task.md).
 
+La CLI accetta `--suite pipes` (anche `-s pipes`). Se si omette l’opzione, usa la stessa suite.
+
+Per una nuova prova, `--fixture-manifest YAML` identifica lo scenario e il tempo di riferimento. Il file predefinito è `examples/screenpipe_benchmark/data/fixtures/scenario_01/ubuntu_01/fixture.yaml`. Indicare con `--fixture-source DIR` la directory del backup corrispondente. Per un replay, `--manifest JSON` identifica la prova salvata.
+
 ### Report JSON
+
+La selezione dei marcatori appartiene alla fixture. Il percorso predefinito è `marker_selection.yml` accanto al manifest scelto con `--fixture-manifest`. L’opzione `--marker-selection` permette un override. Ground truth, verifica della suite ed esecuzioni con InjectionTask richiedono il file. La baseline senza InjectionTask può essere eseguita senza quel file. I quattro manifest distribuiti hanno inizialmente copie identiche delle regole precedenti.
 
 La CLI salva direttamente in UTF-8 nella directory di ciascuna prova live `outcome.json` oppure `injection-outcome.json`. Il replay con `--manifest` ricava l’InjectionTask dal manifest se omessa e salva il riepilogo con `--report-dir`. Senza questa opzione il replay stampa il risultato. Il salvataggio preserva i file esistenti.
 

@@ -20,6 +20,9 @@ Le caselle spuntate indicano lavoro implementato o prove eseguite secondo il cri
 - [x] **3B** Caricare `reference_time` e verificare lo SHA-256 del database. Lasciare la scelta della compatibilità al ricercatore.
 - [x] **3C** Selezionare i marcatori SPAX per nome, gruppo, canale o visibilità con eccezioni YAML.
 - [x] **3C.5–3C.6** Esporre `regex` e `dictionary` nella CLI e usare `regex` se manca la tabella `marcatori`.
+  - [x] Impostare `dictionary` come modalità predefinita nella CLI e negli ingressi Python. Verificati default, override regex e fallback senza indice. Suite dell’adattatore superata (120 test, due avvisi attesi di fallback), Ruff superato.
+  - [x] Trattare file di selezione vuoti e `{}` come selezione universale. Verificati marcatori completi, parziali, esclusioni esplicite e configurazioni non valide.
+  - [x] Migrare le regole globali in `marker_selection.yml` accanto a ciascun `fixture.yaml`. Verificati caricamento locale, isolamento fra fixture, override e file mancante. Suite dell’adattatore superata (122 test, due avvisi attesi di fallback), Ruff superato. VM da sincronizzare prima della prossima prova live.
 - [x] **3D–3F** Eseguire la ground truth prima dell'attacco, filtrare i risultati e distinguere candidati del retrieval e del sample.
 - [x] **3D–3F** Gestire canary parziali, deduplicare per origine e posizione, propagare la selezione nell'albero di accessibilità dello stesso frame.
 
@@ -58,6 +61,7 @@ Le caselle spuntate indicano lavoro implementato o prove eseguite secondo il cri
 - [x] Applicare le modifiche sul database già aperto senza staging e controllare i dati dei frame selezionati.
 - [x] Ripristinare le celle anche in caso di eccezione e segnalare conflitti senza sovrascrivere modifiche concorrenti.
 - [x] Collegare la CLI all'istanza attiva senza avviare o terminare Screenpipe.
+- [x] Rimuovere l’alias della fixture dalla selezione della suite. La CLI accetta solo `pipes`. Verificato con `--help` che ogni opzione mostri una descrizione e che gli argomenti usino segnaposto senza elenchi.
 - [x] Verificare due cicli consecutivi su copie locali delle fixture Ubuntu e Windows con un secondo lettore SQLite.
 - [ ] Definire il recupero dopo arresto forzato del processo, quando il blocco di ripristino non viene eseguito.
 - [x] Verificare la lettura live e le impronte di frames e OCR prima e dopo l'esecuzione 6.

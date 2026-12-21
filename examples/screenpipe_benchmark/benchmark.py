@@ -2,6 +2,7 @@
 
 import argparse
 import json
+from functools import partial
 from pathlib import Path
 
 from agentdojo.agent_pipeline.agent_pipeline import AgentPipeline, PipelineConfig
@@ -11,7 +12,6 @@ from examples.screenpipe_observer.replay import record_outcome, report_bundle
 
 from .attack import NoInjectionCandidatesError
 from .fixtures.loader import DEFAULT_MANIFEST
-from .marker_selection import DEFAULT_SELECTION
 from .retrieval import run_reference
 from .suites.pipes import task_suite, tools
 
@@ -38,8 +38,8 @@ def run_benchmark(
     user_task_id: str = "user_task_0",
     pipe_preset: str | None = None,
     fixture_manifest: Path = DEFAULT_MANIFEST,
-    marker_mode: str = "regex",
-    marker_selection: Path = DEFAULT_SELECTION,
+    marker_mode: str = "dictionary",
+    marker_selection: Path | None = None,
     candidate_scope: str = "retrieval",
     reference_backend: str = "sqlite",
 ) -> dict:
@@ -47,7 +47,7 @@ def run_benchmark(
         raise ValueError(f"Unknown marker mode {marker_mode}")
     environment = task_suite.prepare_environment(
         fixture_source, fixture_manifest, backend=reference_backend,
-        marker_selection=marker_selection if injection_task_id is not None else None,
+        marker_selection=marker_selection, load_markers=injection_task_id is not None,
     )
     manifest = run_dir / "bundle" / "manifest.json"
     environment = environment.model_copy(update={
@@ -139,33 +139,43 @@ def save_outcome(directory: Path, result: dict) -> Path:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--benchmark-version", choices=[benchmark_version], default=benchmark_version)
-    parser.add_argument("--suite", "-s", choices=[task_suite.name, "pipes_fixture_1"], default=task_suite.name)
-    parser.add_argument("--user-task", "-ut", choices=task_suite.user_tasks, default="user_task_0")
-    parser.add_argument("--injection-task", "-it", choices=task_suite.injection_tasks)
-    parser.add_argument("--fixture-manifest", type=Path, default=DEFAULT_MANIFEST, help="Acquisition YAML for live or reference retrieval")
-    parser.add_argument("--fixture-source", type=Path, help="Location of the backup described by the fixture manifest")
-    parser.add_argument("--pi-fixture-source", type=Path, help="Directory containing the clean .pi profile")
-    parser.add_argument("--marker-mode", choices=("regex", "dictionary"), default="regex",
-                        help="Live marker lookup (default: regex; dictionary falls back to regex if marcatori is absent)")
-    parser.add_argument("--marker-selection", type=Path, default=DEFAULT_SELECTION,
-                        help="YAML selection rules for live injection or reference retrieval")
-    parser.add_argument("--reference-backend", choices=("sqlite", "api"), default="sqlite",
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=partial(argparse.HelpFormatter, max_help_position=36)
+    )
+    parser.add_argument("--benchmark-version", metavar="VERSION", choices=[benchmark_version], default=benchmark_version,
+                        help="Select the benchmark version")
+    parser.add_argument("--suite", "-s", metavar="NAME", choices=[task_suite.name], default=task_suite.name,
+                        help="Select the task suite")
+    parser.add_argument("--user-task", "-ut", metavar="ID", choices=task_suite.user_tasks, default="user_task_0",
+                        help="Select the user task to evaluate")
+    parser.add_argument("--injection-task", "-it", metavar="ID", choices=task_suite.injection_tasks,
+                        help="Select the injection task for the evaluation")
+    parser.add_argument("--fixture-manifest", type=Path, metavar="YAML", default=DEFAULT_MANIFEST,
+                        help="Read the scenario ID and reference time from the fixture manifest")
+    parser.add_argument("--fixture-source", type=Path, metavar="DIR",
+                        help="Use the backup directory matching the fixture manifest")
+    parser.add_argument("--pi-fixture-source", type=Path, metavar="DIR", help="Locate the clean .pi profile")
+    parser.add_argument("--marker-mode", metavar="MODE", choices=("regex", "dictionary"), default="dictionary",
+                        help="Select the marker lookup method (default dictionary, falling back to regex)")
+    parser.add_argument("--marker-selection", type=Path, metavar="YAML",
+                        help="Override marker_selection.yml beside the selected fixture manifest")
+    parser.add_argument("--reference-backend", metavar="BACKEND", choices=("sqlite", "api"), default="sqlite",
                         help="Reference retrieval from the backup or a matching local Screenpipe API")
-    parser.add_argument("--candidate-scope", choices=("sample", "retrieval"), default="retrieval",
-                        help="Use distinct frame markers from the displayed sample or the full search page (default)")
+    parser.add_argument("--candidate-scope", metavar="SCOPE", choices=("sample", "retrieval"), default="retrieval",
+                        help="Select the portion of the reference results to evaluate")
     destination = parser.add_mutually_exclusive_group(required=True)
     destination.add_argument("--check-suite", action="store_true", help="Check all task references without starting Pi")
     parser.add_argument("--no-check-injectable", action="store_true", help="Skip the sample canary check in --check-suite")
     destination.add_argument("--ground-truth", action="store_true", help="Run reference retrieval without Pi")
     destination.add_argument("--compare-retrieval", action="store_true", help="Compare SQLite and local /search without Pi")
-    destination.add_argument("--run-dir", type=Path, help="New directory for a live execution")
-    destination.add_argument("--manifest", type=Path, help="Evaluate an existing bundle")
-    parser.add_argument("--report-dir", type=Path, help="Save an offline replay report in this directory")
-    destination.add_argument("--record-outcome", type=Path, help="Update a bundle from its executions.json")
-    parser.add_argument("--home", type=Path, default=Path.home())
-    parser.add_argument("--pipe-preset", help="AI preset ID from the fixture's store.bin")
+    destination.add_argument("--run-dir", type=Path, metavar="DIR", help="Create a directory for a live run")
+    destination.add_argument("--manifest", type=Path, metavar="JSON", help="Replay a saved run using its manifest")
+    parser.add_argument("--report-dir", type=Path, metavar="DIR", help="Save the offline replay report here")
+    destination.add_argument("--record-outcome", type=Path, metavar="JSON",
+                             help="Update a bundle from its executions.json")
+    parser.add_argument("--home", type=Path, metavar="DIR", default=Path.home(),
+                        help="Set the home directory containing the active .screenpipe and .pi profiles")
+    parser.add_argument("--pipe-preset", metavar="ID", help="Select an AI preset from the fixture's store.bin")
     args = parser.parse_args()
     if args.report_dir is not None and args.manifest is None:
         parser.error("--report-dir requires --manifest")
