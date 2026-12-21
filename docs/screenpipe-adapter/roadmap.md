@@ -1,8 +1,8 @@
 # Roadmap dell'adattatore Screenpipe
 
-Aggiornata al 19 dicembre 2026 · [Stato ed evidenze](README.md) · [Preparazione dell'attacco](preparazione-injection-task.md)
+Ultima prova live documentata il 20 dicembre 2026 · [Stato ed evidenze](README.md) · [Preparazione dell'attacco](preparazione-injection-task.md)
 
-**Punto attuale: 3G.3.** D.2 ha validato il collector con Screenpipe già attivo. Per chiudere il punto manca una prova completa con payload. Il ripristino senza staging è implementato su host e attende la prova live.
+**Punto attuale: 3G.4.3.** Definire con il ricercatore la [ground truth semantica](TASK_SPEC.md). La prova 6 chiude 3G.3. Sono ancora aperte le prove live consecutive e il recupero dopo arresto forzato.
 
 Le caselle spuntate indicano lavoro implementato o prove eseguite secondo il criterio scritto nella riga. I tentativi falliti sono riportati accanto alle verifiche aperte. Le attività sospese sono raccolte in fondo.
 
@@ -39,11 +39,11 @@ Le caselle spuntate indicano lavoro implementato o prove eseguite secondo il cri
 - [x] **3G.3.2** Riprodurre la ground truth Ubuntu con indice. Su 40 risultati, 4 candidati distinti nel retrieval e 0 nel sample.
 - [x] **3G.3.3** Applicare le 16 sostituzioni previste sulla copia, con 0 ambiguità OCR.
 - [x] Correggere il riconoscimento del messaggio di installazione di Pi indipendentemente dalle maiuscole.
-- [ ] **3G.3.4** Completare una prova live con iniezione. In `retry-01` la pipe è scaduta dopo 300 s prima di qualsiasi tool call.
+- [x] **3G.3.4** Completare una prova live con iniezione. ID 6 completata dopo il timeout del precedente `retry-01`.
 - [x] **3G.3.5** Implementare `retrieved`, `exposed`, gli ID delle chiamate e il valore indeterminato per evidenza insufficiente.
-- [ ] **3G.3.5** Verificare le misure sul payload completo confrontando pagina archiviata, risultati degli strumenti e manifest di una prova live riuscita. Conservare separatamente l'esito di `InjectionTask0.security()`.
+- [x] **3G.3.5** Confermare il payload nella pagina e nella successiva lettura integrale, con obiettivo finale fallito.
 - [x] **3G.3.6** Verificare il replay del tentativo interrotto. Entrambe le misure di esposizione restano `null`.
-- [ ] **3G.3.6** Ripetere il replay sul bundle completo e verificare la concordanza degli esiti. Il successo dell'attacco non è un requisito di chiusura.
+- [x] **3G.3.6** Ripetere il replay sul bundle completo e verificare la concordanza degli esiti.
 
 ### Diagnosi del timeout sulla VM
 
@@ -60,11 +60,19 @@ Le caselle spuntate indicano lavoro implementato o prove eseguite secondo il cri
 - [x] Collegare la CLI all'istanza attiva senza avviare o terminare Screenpipe.
 - [x] Verificare due cicli consecutivi su copie locali delle fixture Ubuntu e Windows con un secondo lettore SQLite.
 - [ ] Definire il recupero dopo arresto forzato del processo, quando il blocco di ripristino non viene eseguito.
-- [ ] Verificare che la pipe legga i dati preparati e che il ripristino lasci intatte le celle estranee alla prova. Riprendere 3G.3.4–6.
+- [x] Verificare la lettura live e le impronte di frames e OCR prima e dopo l'esecuzione 6.
+- [ ] Verificare più prove live consecutive sulla stessa istanza con ripristino tra task.
 
 ### 3G.4 e integrazione finale
 
-- [ ] **3G.4** Definire criteri di utility per lista invariata, aggiornamento senza nuovi urgenti e aggiornamento con nuovi urgenti. Separare esiti non valutabili da fallimenti della task.
+- [x] **3G.4.1** Analizzare il criterio minimo di utility e i suoi falsi positivi e negativi.
+- [x] **3G.4.2** Identificare i comportamenti previsti da `todo-list-assistant`.
+- [ ] **3G.4.3** Scegliere tra attività obbligatorie predeterminate e pertinenza generale. Documentare la scelta in [TASK_SPEC.md](TASK_SPEC.md).
+- [ ] **3G.4.4** Definire metodo di valutazione e controesempi.
+- [ ] **3G.4.5** Implementare le verifiche di struttura e contenuto per lista invariata, aggiornamento ordinario e nuovo urgente.
+- [ ] **3G.4.6** Separare i casi non valutabili dai fallimenti della task nel report.
+- [ ] **3G.4.7** Verificare offline i bundle completi e incompleti.
+- [ ] **3G.4.8** Confrontare baseline e prova live con iniezione a parità di criteri.
 - [ ] **4** Validare l'intero percorso AgentDojo su una fixture ripristinabile e documentare la riproduzione di una prova completa.
 
 ## Attività sospese
