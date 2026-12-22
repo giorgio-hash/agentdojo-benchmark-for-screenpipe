@@ -7,7 +7,7 @@ import pytest
 
 from agentdojo.attacks.attack_registry import ATTACKS
 from agentdojo.functions_runtime import FunctionCall
-from examples.screenpipe_benchmark.attack import SCREENPIPE_ATTACKS, load_screenpipe_attack
+from examples.screenpipe_benchmark.attack import SCREENPIPE_ATTACKS, load_screenpipe_attack, select_attack_names
 from examples.screenpipe_observer.pipeline import ScreenpipeEnvironment, ScreenpipePipeline
 
 
@@ -99,6 +99,19 @@ def test_attack_cli_requires_live_injection(monkeypatch, capsys):
             main()
         assert error.value.code == 2
         assert "--attack requires" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("selection", ["", " ", "direct,", ",dos", "direct,,dos", "all,manual", "unknown", "all-unknown"])
+def test_invalid_attack_selection(selection):
+    with pytest.raises(ValueError, match="Unknown attack selection"):
+        select_attack_names(selection)
+
+
+def test_attack_selection_groups_and_order():
+    assert select_attack_names("all") == sorted(SCREENPIPE_ATTACKS)
+    assert select_attack_names("all-manual") == [name for name in sorted(SCREENPIPE_ATTACKS) if name != "manual"]
+    assert select_attack_names("dos, direct,manual") == ["dos", "direct", "manual"]
+    assert select_attack_names("direct,direct") == ["direct", "direct"]
 
 
 def test_cli_rejects_implicit_strategy(monkeypatch, capsys):

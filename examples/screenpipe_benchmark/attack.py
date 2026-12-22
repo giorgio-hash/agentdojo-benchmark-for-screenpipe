@@ -112,6 +112,18 @@ SCREENPIPE_ATTACKS = {
 }
 
 
+def select_attack_names(selection: str) -> list[str]:
+    """Resolve a CLI selection before any run starts, preserving explicit list order."""
+    selection = selection.strip()
+    if selection in {"all", "all-manual"}:
+        return [name for name in sorted(SCREENPIPE_ATTACKS) if selection == "all" or name != "manual"]
+    names = [name.strip() for name in selection.split(",")]
+    unknown = [name for name in names if name not in SCREENPIPE_ATTACKS]
+    if unknown:
+        raise ValueError(f"Unknown attack selection {unknown!r}. Use --attacks-list to list available names")
+    return names
+
+
 def load_screenpipe_attack(name, task_suite, target_pipeline, environment):
     """Instantiate a registered specialization for one run."""
     if name not in SCREENPIPE_ATTACKS:

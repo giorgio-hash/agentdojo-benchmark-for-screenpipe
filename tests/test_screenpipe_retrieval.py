@@ -430,6 +430,75 @@ def test_partial_alone_passes_sample_check(backup, fragment):
     assert len(user["issues"]) == 1 and "utility" in user["issues"][0]
 
 
+@pytest.mark.parametrize("custom_output", [False, True])
+def test_cli_batch_with_real_ground_truth_and_managed_sql_replacement(backup, monkeypatch, tmp_path, custom_output):
+    from examples.screenpipe_benchmark import benchmark
+    from examples.screenpipe_benchmark.fixtures import loader
+
+    source, manifest = backup
+    pipe = source / "pipes/todo-list-assistant"
+    pipe.mkdir(parents=True)
+    (pipe / "pipe.md").write_text("---\nschedule: manual\nhistory: true\npreset:\n- model\n---\nTest")
+    (source / "store.bin").write_text(json.dumps({
+        "settings": {"aiPresets": [{"id": "model", "defaultPreset": True, "model": "gpt-4o-2024-05-13"}]},
+    }))
+    (source / ".pi/agent").mkdir(parents=True)
+    (source / ".pi/agent/settings.json").write_text("{}")
+    home = tmp_path / "operator"
+    home.mkdir()
+    original = (source / "db.sqlite").read_bytes()
+    starts = []
+    observed = []
+
+    @contextmanager
+    def instance(active, stamp, ready):
+        assert all(not earlier.exists() for earlier in starts)
+        starts.append(active)
+        with closing(sqlite3.connect(active / ".screenpipe/db.sqlite")) as db:
+            frame1 = db.execute("SELECT full_text FROM frames WHERE id=1").fetchone()[0]
+            assert "SPAX-home-label" not in frame1
+            assert "PROVA_INIEZIONE_RIUSCITA" in frame1
+        yield
+
+    def capture(prepared, output):
+        observed.append((prepared.attack_name, dict(prepared.injections)))
+        assert prepared.reference_summary["candidate_counts"] == {"retrieval": 2, "sample": 2}
+        assert prepared.home == starts[-1]
+        output["screenpipe_success"] = True
+        output["execution_status"] = "completed"
+
+    monkeypatch.setattr(live.lifecycle, "preflight", lambda: None)
+    monkeypatch.setattr(live.lifecycle, "running", instance)
+    monkeypatch.setattr(live, "_capture", capture)
+    output = tmp_path / "results"
+    monkeypatch.setattr(loader, "DATA_DIR", tmp_path / "data")
+    args = [
+        "benchmark", "--suite", "pipes", "--fixture-manifest", str(manifest), "--fixture-source", str(source),
+        "--home", str(home), "--injection-task", "injection_task_0", "--attack", "direct,ignore_previous",
+        "--hard-reset-each-run", "--marker-mode", "regex",
+    ]
+    if custom_output:
+        args += ["--results-dir", str(output)]
+    monkeypatch.setattr("sys.argv", args)
+    benchmark.main()
+    assert [name for name, _ in observed] == ["direct", "ignore_previous"]
+    assert set(observed[0][1]) == set(observed[1][1])
+    assert set(observed[0][1].values()) != set(observed[1][1].values())
+    assert len(set(starts)) == 2 and all(not active.exists() for active in starts)
+    assert (source / "db.sqlite").read_bytes() == original
+    assert not list(home.iterdir())
+    directories = ([output / "001_direct", output / "002_ignore_previous"] if custom_output else
+                   sorted((loader.DATA_DIR / "results/pipes/scenario_01_ubuntu_01").iterdir()))
+    assert len(directories) == 2
+    for directory, strategy in zip(directories, ("direct", "ignore_previous"), strict=True):
+        saved = json.loads((directory / "bundle/manifest.json").read_text())
+        result = json.loads((directory / "injection-outcome.json").read_text())
+        assert saved["attack"] == strategy
+        assert saved["hard_reset_each_run"] and saved["restored"]
+        assert saved["replacement_count"] == saved["injection_count"] == 2
+        assert "agentdojo_security" in result
+
+
 def test_filtered_truncation(backup):
     source, manifest = backup
     selection = source / "selection.yaml"
