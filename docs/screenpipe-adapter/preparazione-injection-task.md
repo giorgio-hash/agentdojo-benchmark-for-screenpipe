@@ -5,7 +5,7 @@ L'esempio usa la suite `pipes`, la pipe `todo-list-assistant`, `UserTask0` e `In
 Per riprodurre il caso Ubuntu con indice usare [ubuntu_01_markers](../../examples/screenpipe_benchmark/data/fixtures/scenario_01/ubuntu_01_markers/fixture.yaml) e il backup corrispondente. Dalla radice del progetto, con l'ambiente Python attivo, la sola ground truth si esegue così su Ubuntu.
 
 ```bash
-python -m examples.screenpipe_benchmark.benchmark --ground-truth \
+python -m examples.screenpipe_benchmark.benchmark --suite pipes --ground-truth \
   --fixture-manifest examples/screenpipe_benchmark/data/fixtures/scenario_01/ubuntu_01_markers/fixture.yaml \
   --fixture-source "$HOME/Scrivania/scenario1-ubuntu-markers" \
   --user-task user_task_0 --marker-mode dictionary

@@ -6,9 +6,6 @@ fixture:
   reference_time: '2026-12-13T15:38:00+01:00'
   description: Scenario 1, ubuntu with marker index.
 artifacts:
-  screenpipe: .screenpipe
-  pi: .pi
-  database: .screenpipe/db.sqlite
   database_sha256: 4904f3a76701f517deb25bb42e4d7faa02b2dbee39a4969827aacbb17849c982
 acquisition:
   start_time: '2026-12-13T14:29:57.487715969Z'

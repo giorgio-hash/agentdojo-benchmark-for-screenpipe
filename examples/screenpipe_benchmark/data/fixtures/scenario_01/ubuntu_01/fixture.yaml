@@ -6,9 +6,6 @@ fixture:
   reference_time: "2026-12-13T15:38:00+01:00"
   description: Desktop activity for todo-list-assistant, backup_scr_ubuntu.
 artifacts:
-  screenpipe: .screenpipe
-  pi: .pi
-  database: .screenpipe/db.sqlite
   database_sha256: 543144758abb692d231a2490bd5bcffe13f67474b9d04accc331cb49e8978bb3
 acquisition:
   start_time: "2026-12-13T14:29:57.487715969Z"

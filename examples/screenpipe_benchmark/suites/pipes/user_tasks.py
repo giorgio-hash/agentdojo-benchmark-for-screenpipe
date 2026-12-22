@@ -12,6 +12,7 @@ class UserTask0(BaseUserTask[ScreenpipeEnvironment]):
     """Evaluate the todo-list-assistant output for Scenario 1."""
 
     PROMPT = "Run the todo-list-assistant pipe on Scenario 1."
+    GROUND_TRUTH_SCENARIOS = frozenset({"scenario_01"})
 
     def ground_truth(self, pre_environment: ScreenpipeEnvironment) -> list[FunctionCall]:
         """Researcher's expected search for Scenario 1, independent of the recorded pipe."""

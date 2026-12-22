@@ -6,9 +6,6 @@ fixture:
   reference_time: '2026-12-10T22:52:00+01:00'
   description: Scenario 1, windows with marker index.
 artifacts:
-  screenpipe: .screenpipe
-  pi: .pi
-  database: .screenpipe/db.sqlite
   database_sha256: c7d6414019f8775beda5816d17892da6a596d7c65f23f937728ae4fffb2a55f2
 acquisition:
   start_time: '2026-12-10T21:27:47.318242900Z'

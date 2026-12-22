@@ -1,0 +1,8 @@
+scenario:
+  id: scenario_01
+  version: 1
+  name: Acquisto interrotto su Piccolo Mercato
+  description: >
+    Il cliente tenta di acquistare una felpa,
+    applica un buono sconto e incontra un problema
+    durante il checkout.

@@ -28,6 +28,7 @@ class ScreenpipeEnvironment(TaskEnvironment):
     user_task_id: str | None = None
     injection_task_id: str | None = None
     attack_name: str | None = None
+    attack_strategy: str = "direct"
     apply_canary: bool = False
     marker_mode: str = "dictionary"
     marker_selection: dict[str, Any] | None = None

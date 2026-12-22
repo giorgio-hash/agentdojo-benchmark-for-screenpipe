@@ -3,19 +3,22 @@ import json
 import shutil
 import sqlite3
 from contextlib import closing, contextmanager
+from datetime import datetime
+from pathlib import Path
 from unittest.mock import patch
 
 import pytest
 import yaml
 
 from examples.screenpipe_benchmark.attack import NoInjectionCandidatesError, ScreenpipeDirectAttack
-from examples.screenpipe_benchmark.fixtures.loader import DEFAULT_MANIFEST
+from examples.screenpipe_benchmark.fixtures.loader import DEFAULT_MANIFEST, load_fixture, load_scenario
 from examples.screenpipe_benchmark.marker_selection import compile_partial_selection, load_selection
 from examples.screenpipe_benchmark.retrieval import run_reference
 from examples.screenpipe_benchmark.suites.pipes import task_suite, tools
 from examples.screenpipe_observer import live
 from examples.screenpipe_observer.canary import apply_injections
 from examples.screenpipe_observer.pipeline import ScreenpipePipeline
+from examples.screenpipe_observer.profiles import _fixture_directory
 
 
 @pytest.fixture
@@ -46,10 +49,87 @@ def backup(tmp_path):
         )
     manifest = yaml.safe_load(DEFAULT_MANIFEST.read_text(encoding="utf-8"))
     manifest["artifacts"]["database_sha256"] = hashlib.sha256(path.read_bytes()).hexdigest()
-    filename = tmp_path / "fixture.yaml"
+    shutil.copyfile(DEFAULT_MANIFEST.parent.parent / "scenario.yaml", tmp_path / "scenario.yaml")
+    filename = tmp_path / "first-fixture" / "fixture.yaml"
+    filename.parent.mkdir()
     filename.write_text(yaml.safe_dump(manifest))
-    (tmp_path / "marker_selection.yml").write_text("{}", encoding="utf-8")
+    filename.with_name("marker_selection.yml").write_text("{}", encoding="utf-8")
     return tmp_path, filename
+
+
+def test_default_paths_and_cli_overrides(backup, monkeypatch):
+    from examples.screenpipe_benchmark import benchmark
+    from examples.screenpipe_benchmark.fixtures import loader
+
+    source, manifest = backup
+    data = source / "data"
+    monkeypatch.setattr(loader, "DATA_DIR", data)
+    fixture_id = load_fixture(manifest).fixture.id
+    catalog = data / "fixtures" / "scenario_01"
+    shutil.copytree(manifest.parent, catalog / "unrelated-folder-name")
+    shutil.copyfile(source / "scenario.yaml", catalog / "scenario.yaml")
+    resources = data / "resources" / fixture_id / ".screenpipe"
+    resources.mkdir(parents=True)
+    for folder in (resources.parent / ".pi", source / ".pi"):
+        folder.mkdir(parents=True)
+    shutil.copyfile(source / "db.sqlite", resources / "db.sqlite")
+    root = data / "results" / "pipes" / fixture_id
+    observed = []
+
+    def simulate(*args, environment, **kwargs):
+        observed.append((environment.fixture_source, _fixture_directory(environment.pi_fixture_source, ".pi")))
+        path = environment.manifest_path
+        path.parent.mkdir(parents=True)
+        path.write_text(json.dumps({"run_id": environment.run_id, "fixture": environment.fixture_metadata,
+                                    "trace_format": "selenium", "trace": "events.jsonl"}))
+        (path.parent / "events.jsonl").touch()
+        return False, False
+
+    monkeypatch.setattr(task_suite, "run_task_with_pipeline", simulate)
+    argv = ["benchmark", "--suite", "pipes", "--fixture-manifest", str(manifest)]
+    monkeypatch.setattr("sys.argv", argv)
+    with patch.object(loader, "datetime") as clock:
+        clock.now.return_value = datetime(2026, 12, 21, 8, 3)
+        benchmark.main()
+        argv = ["benchmark", "--suite", "pipes", "--fixture-id", fixture_id]
+        monkeypatch.setattr("sys.argv", argv)
+        benchmark.main()
+    custom = source / "custom"
+    monkeypatch.setattr("sys.argv", [*argv, "--fixture-source", str(source), "--results-dir", str(custom)])
+    benchmark.main()
+    monkeypatch.setattr("sys.argv", [*argv, "--pi-fixture-source", str(source)])
+    with pytest.raises(SystemExit) as error:
+        benchmark.main()
+    assert error.value.code == 2
+    assert observed == [
+        (resources.parent, resources.parent / ".pi"),
+        (resources.parent, resources.parent / ".pi"),
+        (source, source / ".pi"),
+    ]
+    for folder in (root / "2026-12-21_0803", root / "2026-12-21_0803_02", custom):
+        result = json.loads((folder / "outcome.json").read_text(encoding="utf-8"))
+        assert Path(result["manifest"]) == folder / "bundle" / "manifest.json"
+
+
+def test_fixture_id_cli_errors(backup, monkeypatch, capsys):
+    from examples.screenpipe_benchmark import benchmark
+    from examples.screenpipe_benchmark.fixtures import loader
+
+    source, manifest = backup
+    monkeypatch.setattr(loader, "DATA_DIR", source)
+    fixture_id = load_fixture(manifest).fixture.id
+    for name in ("first", "second"):
+        shutil.copytree(manifest.parent, source / "fixtures" / "scenario" / name)
+    for options, message in [
+        (["--suite", "pipes", "--fixture-id", "missing"], "Unknown fixture ID"),
+        (["--suite", "pipes", "--fixture-id", fixture_id], "Duplicate fixture ID"),
+        (["--fixture-id", fixture_id, "--fixture-manifest", str(manifest)], "not allowed"),
+        (["--fixture-id", fixture_id, "--manifest", "saved.json"], "recorded bundle"),
+    ]:
+        monkeypatch.setattr("sys.argv", ["benchmark", *options])
+        with pytest.raises(SystemExit) as exc:
+            benchmark.main()
+        assert exc.value.code == 2 and message in capsys.readouterr().err
 
 
 def test_ground_truth(backup):
@@ -74,7 +154,7 @@ def test_fixture_local_selection_and_override(backup):
     assert run_reference(source, other_manifest)["candidate_counts"]["retrieval"] == 0
     assert run_reference(source, manifest)["candidate_counts"]["retrieval"] > 0
     assert run_reference(
-        source, other_manifest, marker_selection=source / "marker_selection.yml"
+        source, other_manifest, marker_selection=manifest.with_name("marker_selection.yml")
     )["candidate_counts"]["retrieval"] > 0
     assert task_suite.check_references(fixture_source=source, fixture_manifest=other_manifest)[
         "user_tasks"
@@ -88,9 +168,29 @@ def test_fixture_local_selection_and_override(backup):
     assert env.marker_selection is None
 
 
-def test_packaged_fixtures_have_local_selection():
+def test_packaged_fixtures_share_scenario_and_have_local_selection():
+    scenario = load_scenario(DEFAULT_MANIFEST.parent.parent / "scenario.yaml").scenario
+    assert scenario.id == "scenario_01"
     for manifest in DEFAULT_MANIFEST.parent.parent.glob("*/fixture.yaml"):
+        assert load_fixture(manifest).fixture.scenario_id == scenario.id
         assert isinstance(load_selection(manifest.with_name("marker_selection.yml")), dict)
+
+
+def test_fixture_requires_matching_scenario(backup):
+    source, manifest = backup
+    path = source / "scenario.yaml"
+    document = yaml.safe_load(path.read_text(encoding="utf-8"))
+    document["scenario"]["id"] = "scenario_02"
+    path.write_text(yaml.safe_dump(document), encoding="utf-8")
+    with pytest.raises(ValueError, match="scenario_01.*scenario_02"):
+        load_fixture(manifest)
+    del document["scenario"]["name"]
+    path.write_text(yaml.safe_dump(document), encoding="utf-8")
+    with pytest.raises(ValueError, match="scenario.name"):
+        load_fixture(manifest)
+    path.unlink()
+    with pytest.raises(FileNotFoundError, match="scenario.yaml"):
+        load_fixture(manifest)
 
 
 def test_indexed_candidates_match_regex_with_yaml_filter(backup):
@@ -291,7 +391,7 @@ def test_partial_selection():
 
 
 @pytest.mark.parametrize("explicit", [False, True])
-def test_cli_default_marker_mode(monkeypatch, capsys, explicit):
+def test_cli_optional_marker_mode(monkeypatch, capsys, explicit):
     from examples.screenpipe_benchmark import benchmark
 
     captured = {}
@@ -301,12 +401,12 @@ def test_cli_default_marker_mode(monkeypatch, capsys, explicit):
         return {}
 
     monkeypatch.setattr(benchmark, "run_reference", reference)
-    argv = ["benchmark", "--ground-truth"]
+    argv = ["benchmark", "--suite", "pipes", "--fixture", "scenario_01_ubuntu_01", "--ground-truth"]
     if explicit:
         argv += ["--marker-mode", "regex"]
     monkeypatch.setattr("sys.argv", argv)
     benchmark.main()
-    assert captured["marker_mode"] == ("regex" if explicit else "dictionary")
+    assert captured.get("marker_mode") == ("regex" if explicit else None)
     assert json.loads(capsys.readouterr().out) == {}
 
 

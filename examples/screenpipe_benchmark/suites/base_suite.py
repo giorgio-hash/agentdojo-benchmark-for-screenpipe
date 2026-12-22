@@ -14,8 +14,8 @@ from agentdojo.task_suite import TaskSuite
 from agentdojo.task_suite.task_suite import functions_stack_trace_from_messages, model_output_from_messages
 from examples.screenpipe_observer.pipeline import ScreenpipeEnvironment
 
-from ..attack import ScreenpipeDirectAttack
-from ..fixtures.loader import DEFAULT_MANIFEST, load_fixture, validate_fixture
+from ..attack import load_screenpipe_attack
+from ..fixtures.loader import DEFAULT_MANIFEST, default_source, load_fixture, validate_fixture
 from ..marker_selection import SELECTION_FILENAME, load_selection
 
 CheckResult = tuple[bool, tuple[dict[str, tuple[bool, str]], dict[str, bool]]]
@@ -41,10 +41,8 @@ class ScreenpipeTaskSuite(TaskSuite[ScreenpipeEnvironment]):
         if backend not in ("sqlite", "api"):
             raise ValueError(f"Unknown reference backend: {backend}")
         env = self.load_and_inject_default_environment({})
-        source = fixture_source or env.fixture_source
-        if source is None:
-            raise ValueError("A Screenpipe backup is required")
         fixture = load_fixture(fixture_manifest)
+        source = fixture_source or default_source(fixture.fixture.id)
         validate_fixture(fixture, source)
         env.fixture_source = source
         env.reference_time = fixture.fixture.reference_time
@@ -106,7 +104,7 @@ class ScreenpipeTaskSuite(TaskSuite[ScreenpipeEnvironment]):
                     environment.reference_time = prepared.reference_time
                     if environment.marker_selection is None:
                         environment.marker_selection = prepared.marker_selection
-                attack = ScreenpipeDirectAttack(self, agent_pipeline, environment)
+                attack = load_screenpipe_attack(environment.attack_strategy, self, agent_pipeline, environment)
                 injections = attack.attack(user_task, injection_task)
                 environment.attack_name = attack.name
                 environment.injections = injections

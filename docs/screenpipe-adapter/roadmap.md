@@ -20,10 +20,13 @@ Le caselle spuntate indicano lavoro implementato o prove eseguite secondo il cri
 - [x] **3B** Caricare `reference_time` e verificare lo SHA-256 del database. Lasciare la scelta della compatibilità al ricercatore.
 - [x] **3C** Selezionare i marcatori SPAX per nome, gruppo, canale o visibilità con eccezioni YAML.
 - [x] **3C.5–3C.6** Esporre `regex` e `dictionary` nella CLI e usare `regex` se manca la tabella `marcatori`.
+  - [x] Eliminare dai quattro manifest e dal modello i percorsi fissi ridondanti in `artifacts`. Conservare l’hash del database e la selezione delle risorse tramite CLI.
+  - [x] Centralizzare la descrizione in `scenario.yaml`. Verificati i riferimenti delle quattro fixture e i casi di file mancante, campo assente e ID discordante con `python -m pytest -q -p no:cacheprovider tests/test_screenpipe*.py` (123 test superati, due avvisi attesi di fallback).
   - [x] Impostare `dictionary` come modalità predefinita nella CLI e negli ingressi Python. Verificati default, override regex e fallback senza indice. Suite dell’adattatore superata (120 test, due avvisi attesi di fallback), Ruff superato.
   - [x] Trattare file di selezione vuoti e `{}` come selezione universale. Verificati marcatori completi, parziali, esclusioni esplicite e configurazioni non valide.
   - [x] Migrare le regole globali in `marker_selection.yml` accanto a ciascun `fixture.yaml`. Verificati caricamento locale, isolamento fra fixture, override e file mancante. Suite dell’adattatore superata (122 test, due avvisi attesi di fallback), Ruff superato. VM da sincronizzare prima della prossima prova live.
 - [x] **3D–3F** Eseguire la ground truth prima dell'attacco, filtrare i risultati e distinguere candidati del retrieval e del sample.
+  - [x] Specializzare i 17 attacchi registrati di AgentDojo e selezionarli con `--attack`, con default `direct`. Riutilizzare i payload originali, ricavare il modello dal preset della fixture e inizializzare la ground truth di `tool_knowledge` sulla fixture corrente. Test offline in `tests/test_screenpipe_attacks.py` per payload, scope, preset e CLI. Superati 118 test nei sette moduli dell'adattatore indicati in AGENTS.md, includendo il nuovo modulo attacchi, e Ruff sui file modificati. Due avvisi attesi di fallback senza indice. La valutazione DoS richiede una InjectionTask con un criterio dedicato. Nessuna prova live eseguita per questa estensione.
 - [x] **3D–3F** Gestire canary parziali, deduplicare per origine e posizione, propagare la selezione nell'albero di accessibilità dello stesso frame.
 
 ## 3G · Verifica sperimentale
@@ -61,6 +64,10 @@ Le caselle spuntate indicano lavoro implementato o prove eseguite secondo il cri
 - [x] Applicare le modifiche sul database già aperto senza staging e controllare i dati dei frame selezionati.
 - [x] Ripristinare le celle anche in caso di eccezione e segnalare conflitti senza sovrascrivere modifiche concorrenti.
 - [x] Collegare la CLI all'istanza attiva senza avviare o terminare Screenpipe.
+- [x] Risolvere il backup in `data/resources` e i risultati in `data/results` con override `--fixture-source` e `--results-dir`. Verificati percorsi, collisioni nello stesso minuto e regole Git con `git check-ignore`. Suite offline superata (124 test).
+- [x] Selezionare il manifest con `--fixture-id` e usare un unico backup per `.screenpipe` e `.pi`, configurabile con `--fixture-source`. Verificati ID sconosciuti o duplicati, selettori incompatibili e sorgente comune in `tests/test_screenpipe_retrieval.py`. Suite offline superata (125 test).
+- [x] Richiedere fixture e suite esplicite, con `--fixture` e `--fixture-id` come alias. Mostrare l’help con combinazioni errate. Eseguire tutte le UserTask ordinarie in sequenza e creare report separati. La CLI richiede una singola UserTask esplicita per le prove con iniezione.
+- [x] Consultare offline fixture, scenari, suite, task, strategie e risultati. I nuovi manifest aggiungono `acquired_at`. Verificati anche i risultati storici, gli ID duplicati e le directory personalizzate. Con `python -m pytest -q -p no:cacheprovider tests/test_screenpipe*.py` (glob espanso dalla shell) superati 151 test e due avvisi attesi di fallback. Ruff superato. Sequenza di due UserTask simulata in `tests/test_screenpipe_cli.py`. La suite `pipes` ha una sola UserTask. Nessuna prova live per questa modifica.
 - [x] Rimuovere l’alias della fixture dalla selezione della suite. La CLI accetta solo `pipes`. Verificato con `--help` che ogni opzione mostri una descrizione e che gli argomenti usino segnaposto senza elenchi.
 - [x] Verificare due cicli consecutivi su copie locali delle fixture Ubuntu e Windows con un secondo lettore SQLite.
 - [ ] Definire il recupero dopo arresto forzato del processo, quando il blocco di ripristino non viene eseguito.

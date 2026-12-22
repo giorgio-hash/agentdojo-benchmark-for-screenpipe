@@ -83,6 +83,8 @@ def test_two_live_tasks_restore_profiles_and_open_database(guest, tmp_path):
                         live.run_live(guest)
                 else:
                     live.run_live(guest)
+            saved = json.loads(guest.manifest_path.read_text(encoding="utf-8"))
+            assert saved["acquired_at"]
             assert db.stat().st_ino == original_inode
             assert reader.execute("SELECT full_text FROM frames").fetchone() == ("SPAX1",)
             assert reader.execute("SELECT text,text_length FROM ocr_text").fetchone() == ("SPAX1", 42)

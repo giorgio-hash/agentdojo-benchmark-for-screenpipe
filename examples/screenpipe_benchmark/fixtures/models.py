@@ -18,6 +18,17 @@ class Record(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
+class Scenario(Record):
+    id: str = Field(min_length=1)
+    version: PositiveInt
+    name: str = Field(min_length=1)
+    description: str = Field(min_length=1)
+
+
+class ScenarioManifest(Record):
+    scenario: Scenario
+
+
 class Identity(Record):
     id: str = Field(min_length=1)
     version: PositiveInt
@@ -27,9 +38,6 @@ class Identity(Record):
 
 
 class Artifacts(Record):
-    screenpipe: Literal[".screenpipe"]
-    pi: Literal[".pi"]
-    database: Literal[".screenpipe/db.sqlite"]
     database_sha256: str = Field(pattern=r"^[a-f0-9]{64}$")
 
 

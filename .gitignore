@@ -385,6 +385,8 @@ pyrightconfig.json
 /attacks/
 
 examples/runs
+/examples/screenpipe_benchmark/data/resources/
+/examples/screenpipe_benchmark/data/results/
 notebooks/plots/
 
 runs/

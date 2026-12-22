@@ -4,6 +4,7 @@ import json
 import shutil
 import time
 from collections import Counter
+from datetime import datetime
 from hashlib import sha256
 from urllib.error import URLError
 from urllib.request import Request, urlopen
@@ -144,6 +145,7 @@ def run_live(env):
     if any(row.get("status") in {"running", "pending", "queued"} for row in history["data"]):
         raise RuntimeError(f"{PIPE} is already running")
     run_dir.mkdir(parents=True)
+    acquired_at = datetime.now().astimezone().isoformat(timespec="seconds")
     bundle_dir.mkdir()
     manifest = {"run_id": env.run_id, "trace_format": "selenium", "trace": "pipe_events.jsonl"}
     try:
@@ -155,6 +157,7 @@ def run_live(env):
         manifest["error"] = str(error)
         raise
     finally:
+        manifest["acquired_at"] = acquired_at
         (bundle_dir / manifest["trace"]).touch(exist_ok=True)
         env.manifest_path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
 
