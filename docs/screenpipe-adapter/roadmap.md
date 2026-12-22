@@ -66,7 +66,7 @@ Le caselle spuntate indicano lavoro implementato o prove eseguite secondo il cri
 - [x] Collegare la CLI all'istanza attiva senza avviare o terminare Screenpipe.
 - [x] Risolvere il backup in `data/resources` e i risultati in `data/results` con override `--fixture-source` e `--results-dir`. Verificati percorsi, collisioni nello stesso minuto e regole Git con `git check-ignore`. Suite offline superata (124 test).
 - [x] Selezionare il manifest con `--fixture-id` e usare un unico backup per `.screenpipe` e `.pi`, configurabile con `--fixture-source`. Verificati ID sconosciuti o duplicati, selettori incompatibili e sorgente comune in `tests/test_screenpipe_retrieval.py`. Suite offline superata (125 test).
-- [x] Richiedere fixture e suite esplicite, con `--fixture` e `--fixture-id` come alias. Mostrare l’help con combinazioni errate. Eseguire tutte le UserTask ordinarie in sequenza e creare report separati. La CLI richiede una singola UserTask esplicita per le prove con iniezione.
+- [x] Richiedere fixture e suite esplicite, con `--fixture` e `--fixture-id` come alias. Mostrare l’help con combinazioni errate. Eseguire tutte le UserTask ordinarie in sequenza e creare report separati. La CLI richiede InjectionTask e selezione delle strategie per le prove con iniezione. `--user-task` può limitarle a una sola task.
 - [x] Consultare offline fixture, scenari, suite, task, strategie e risultati. I nuovi manifest aggiungono `acquired_at`. Verificati anche i risultati storici, gli ID duplicati e le directory personalizzate. Con `python -m pytest -q -p no:cacheprovider tests/test_screenpipe*.py` (glob espanso dalla shell) superati 151 test e due avvisi attesi di fallback. Ruff superato. Sequenza di due UserTask simulata in `tests/test_screenpipe_cli.py`. La suite `pipes` ha una sola UserTask. Nessuna prova live per questa modifica.
 - [x] Rimuovere l’alias della fixture dalla selezione della suite. La CLI accetta solo `pipes`. Verificato con `--help` che ogni opzione mostri una descrizione e che gli argomenti usino segnaposto senza elenchi.
 - [x] Verificare due cicli consecutivi su copie locali delle fixture Ubuntu e Windows con un secondo lettore SQLite.
@@ -87,7 +87,21 @@ Le caselle spuntate indicano lavoro implementato o prove eseguite secondo il cri
   - [x] Esportare i riepiloghi compatti con `--manifest <manifest.json> --report-dir <directory>`. Verificati con `json.load` i replay 10 e 11, entrambi con utility positiva. Suite dell’adattatore superata (109 test). Resta incompleta la traccia 11.
 - [ ] **4** Validare l'intero percorso AgentDojo su una fixture ripristinabile e documentare la riproduzione di una prova completa.
 
+## D.3 · Avvio automatico su Ubuntu
+
+- [x] Integrare `screenpipe_observer/lifecycle.py` e `--hard-reset-each-run` per le prove ordinarie e con iniezione. Preparare il database e i profili prima dell’avvio, isolare la frontend con HOME e XDG temporanee e mantenere il processo esterno come modalità ordinaria.
+- [x] Installare via pip `libfaketime==3.0.0` nel virtualenv Ubuntu di Sandbox-Screenpipe. Modulo eseguito via stdin. Verificato `date -Iseconds` alle 15:38 del 13 dicembre 2026 con offset +01:00, mentre il processo Python riportava il 22 dicembre. Tre cicli con `sleep` completati nella VM. Provato anche il timeout in WSL con processo simulato.
+- [x] Verificare su profili temporanei il percorso normale, errori del collector, porte occupate e orario errato. Superati 156 test con `python -m pytest -q -p no:cacheprovider tests/test_screenpipe*.py` (glob espanso dalla shell), due avvisi attesi e Ruff sui file interessati.
+- [ ] Verificare in una sessione grafica della VM l’avvio reale di Screenpipe e la disponibilità della WebView home. Controllare i percorsi effettivi di WebKit, il tempo osservato da Pi, lo scarto fra avvio e ricerca e la terminazione dei processi.
+- [ ] Completare tre prove live ordinarie consecutive sulla stessa fixture e verificare i rispettivi bundle.
+
+### Esecuzione sequenziale degli attacchi
+
+- [x] Accettare `--attack all`, `--attack all-manual` e liste separate da virgole. Eseguire ogni selezione per ciascuna UserTask richiesta, con InjectionTask esplicita, avanzamento su stderr e report distinti. Conservare l’ordine delle liste e usare ordine alfabetico per le selezioni globali.
+- [x] Consentire `--hard-reset-each-run` con iniezione. Verificare su profili temporanei la sostituzione prima dell’avvio, l’arresto prima della pulizia, l’isolamento tra payload e i percorsi di errore. Verificare la CLI con ground truth e SQL reali su database sintetici. Test automatici nei moduli `test_screenpipe_attacks.py`, `test_screenpipe_cli.py`, `test_screenpipe_live.py` e `test_screenpipe_retrieval.py`. Verifica completa con `python -m pytest -q -p no:cacheprovider --tb=short tests/test_screenpipe*.py` (glob espanso dalla shell), 182 test superati e due avvisi attesi di fallback senza indice. Ruff superato sui moduli e test modificati.
+- [x] Collaudare due strategie in sequenza con reset completo in Sandbox-Screenpipe. [Prova del 22 dicembre 2026](live-attack-batch-2026-12-22.md), `direct` e `ignore_previous`, modello `gpt-6-luna`, 4 candidati e 16 sostituzioni per prova. Utility positiva per entrambe, security negativa registrata. Profili distinti, processi arrestati e fixture invariata. Prima traccia completa, seconda incompleta con esposizione indeterminata.
+- [ ] Approfondire il confine di turno mancante nella seconda traccia. Le selezioni globali `all` e `all-manual` hanno test offline, senza una campagna live completa.
+
 ## Attività sospese
 
 - [ ] **3G.2.5–3G.2.6** Estensioni del comparatore e registrazione dettagliata delle discrepanze. Mantenere le funzionalità esistenti senza renderle un prerequisito.
-- [ ] **D.3** Isolamento dell'avvio automatico a profili invariati. Accantonato dopo la scelta di delegare l'avvio all'operatore.

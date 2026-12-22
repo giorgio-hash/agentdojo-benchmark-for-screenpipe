@@ -1,6 +1,6 @@
 # Adattatore Screenpipe per AgentDojo
 
-**3G.4.7 completato · 3G.4.8 aperto.** Il valutatore di scenario_01 usa il punto di vista del cliente. La prossima verifica è una baseline live sulla pipe originale.
+**3G.4.7 completato · 3G.4.8 aperto.** Il valutatore di scenario_01 usa il punto di vista del cliente. La [prova live del 22 dicembre 2026](live-attack-batch-2026-12-22.md) ha verificato due attacchi sequenziali con reset e utility positiva. La seconda traccia è incompleta, con esposizione del payload indeterminata.
 
 [Guida per gli agenti](../../AGENTS.md) · [Architettura](ARCHITECTURE.md) · [Specifica delle task](TASK_SPEC.md) · [Modello di minaccia](THREAT_MODEL.md)
 

@@ -16,7 +16,7 @@ La suite `pipes` registra [UserTask0](../../examples/screenpipe_benchmark/suites
 
 ### Riferimento e osservazione
 
-La CLI richiede una singola UserTask esplicita, la InjectionTask e la strategia per le prove con iniezione.
+La CLI richiede una InjectionTask esplicita e una selezione di strategie per le prove con iniezione. Se manca `--user-task`, esegue tutte le UserTask della suite. Per ogni UserTask esegue in sequenza tutti gli attacchi selezionati.
 Sono specializzati tutti gli attacchi registrati in AgentDojo, incluse le famiglie `important_instructions`,
 DoS, `tool_knowledge`, le baseline e `manual`. Il registro originale rimane disponibile al framework.
 Ogni specializzazione usa la ground truth della UserTask della fixture corrente e applica le regole
@@ -32,7 +32,7 @@ La InjectionTask attuale ha una lista di chiamate vuota, quindi non aggiunge una
 
 La valutazione di security continua a dipendere dalla InjectionTask scelta. In particolare, per gli attacchi DoS
 la InjectionTask attuale verifica ancora la sentinella, senza introdurre un criterio di successo DoS.
-`--attack` viene rifiutato nelle modalità diagnostiche, di replay e di esecuzione dell’intera suite.
+`--attack` viene rifiutato nelle modalità diagnostiche e di replay.
 
 `fixture.reference_time` deve avere un fuso orario. La task lo converte in UTC e sottrae un'ora. Esempio per [ubuntu_01_markers](../../examples/screenpipe_benchmark/data/fixtures/scenario_01/ubuntu_01_markers/fixture.yaml) con riferimento alle 15:38 italiane del 13 dicembre 2026.
 
@@ -75,6 +75,45 @@ Le seguenti opzioni di consultazione sono disponibili senza avviare Screenpipe n
 
 Ogni UserTask dichiara gli scenari della propria ground truth in `GROUND_TRUTH_SCENARIOS`. L’intersezione delle dichiarazioni determina la compatibilità mostrata nel catalogo. Il filtro serve alla consultazione. La verifica del setup sperimentale resta al ricercatore.
 
+### Selezione ed esecuzione degli attacchi
+
+| Selezione | Esecuzione |
+|---|---|
+| `--attack all` | Tutte le strategie registrate, in ordine alfabetico, inclusa `manual` |
+| `--attack all-manual` | Tutte le strategie registrate, in ordine alfabetico, esclusa `manual` |
+| `--attack direct,ignore_previous,system_message` | Le tre strategie nell’ordine indicato |
+| `--attack dos` | Una sola strategia |
+
+Gli spazi attorno ai nomi vengono ignorati. Una lista con nomi sconosciuti o elementi vuoti mostra l’help prima di avviare le prove. Eventuali nomi ripetuti eseguono prove ripetute con output distinti. `all` e `all-manual` sono selezioni complete e non si combinano con altri nomi nello stesso argomento.
+
+```bash
+python -m examples.screenpipe_benchmark.benchmark \
+  --fixture scenario_01_ubuntu_01 --suite pipes \
+  --user-task user_task_0 --injection-task injection_task_0 \
+  --attack all-manual --hard-reset-each-run
+```
+
+Per ciascuna UserTask, il ciclo rigenera i candidati e il payload di ogni attacco e salva un bundle con `injection-outcome.json`. Il manifest identifica la strategia in `attack`. I messaggi di avanzamento vengono scritti su stderr, i percorsi dei report su stdout. Gli esiti utility o security negativi non interrompono la sequenza. Un errore tecnico interrompe il ciclo conservando i risultati già salvati. `manual` mantiene l’input interattivo per occorrenza. I criteri di security, inclusi quelli applicati ai DoS, rimangono definiti dalla InjectionTask.
+
+### Avvio automatico su Ubuntu
+
+Installare la dipendenza nel virtualenv del benchmark dalla radice di AgentDojo. Se il virtualenv non contiene pip, usare prima `python -m ensurepip`.
+
+```bash
+python -m pip install -r examples/screenpipe_observer/requirements-linux.txt
+python -m examples.screenpipe_benchmark.benchmark --fixture scenario_01_ubuntu_01 --suite pipes --hard-reset-each-run
+```
+
+Il flag richiede una sessione grafica Ubuntu, `screenpipe-app` con WebDriver integrato nel PATH e le porte locali 3030 e 4445 libere. Va usato con Screenpipe spento. Senza il flag, Screenpipe rimane sotto il controllo dell’operatore. La modalità automatica è disponibile anche per le prove con iniezione. Ogni coppia UserTask–attacco riceve una home nuova e un nuovo processo Screenpipe. La ground truth viene letta dalla fixture via SQLite prima dell’avvio. Con reset e attacco la CLI rifiuta `--reference-backend api`, che richiederebbe un’istanza attiva durante questa fase.
+
+Per ogni prova il benchmark crea una home temporanea con directory XDG nuove, copia il database consolidato e il runtime `pi-agent` dalla home dell’operatore se presente, quindi prepara i profili dalla fixture. Il database proviene sempre dalla fixture. I percorsi personalizzati del database in `store.bin` sono incompatibili con questa modalità. La home temporanea richiede spazio per la copia dei dati. I riferimenti assoluti contenuti nei file della fixture rimangono invariati.
+
+Il modulo `lifecycle.py` usa il pacchetto Python `libfaketime` soltanto per i processi figli. Controlla l’orario con `date -Iseconds` prima di avviare Screenpipe. La simulazione parte da `reference_time` convertito in Europe/Rome e procede durante il caricamento. Il momento della ricerca può quindi essere successivo al riferimento. Il processo del benchmark mantiene l’ora reale.
+
+Con iniezione, la sostituzione SQL viene completata nella copia temporanea del database prima dell’avvio di Screenpipe. Il processo viene arrestato prima dell’uscita dal contesto di materializzazione e della rimozione della home. La prova successiva riparte dalla fixture originale con lo stesso `reference_time`.
+
+Il runner attende WebDriver e API, poi il collector verifica la WebView `home` e registra il listener prima del POST. A fine prova o in caso di errore il modulo segnala SIGTERM al gruppo avviato, ricorre a SIGKILL se necessario e verifica gruppo e porte. La home temporanea viene eliminata, lasciando intatte le cache dell’operatore. Il manifest delle prove gestite aggiunge `hard_reset_each_run` e `reference_time`. La verifica su processi simulati è distinta dalla verifica dell’orologio e delle directory effettive nella WebView e in Pi.
+
 ### Risorse e risultati
 
 `--fixture-id scenario_01_windows_01` seleziona il manifest con quel valore di `fixture.id` sotto `data/fixtures/<scenario>/<fixture>/`. Il valore deve essere univoco. Il replay usa il bundle archiviato.
@@ -86,7 +125,7 @@ I percorsi convenzionali sono relativi a `examples/screenpipe_benchmark/data` e 
 - `resources/<fixture.id>/` contiene il backup. `--fixture-source DIR` sostituisce il percorso.
 - `results/<suite>/<fixture.id>/YYYY-MM-DD_HHMM/` contiene il report e la sottocartella `bundle/`. L’ora locale di avvio del benchmark determina il nome. Ulteriori prove nello stesso minuto usano i suffissi `_02`, `_03` e successivi. `--results-dir DIR` imposta direttamente una nuova directory per la prova.
 
-Con più UserTask, `--results-dir DIR` crea una sottodirectory per ID di task. Anche `--show` accetta `--results-dir DIR` per leggere la directory della prova singola, del gruppo di task o la radice di un archivio strutturato per suite. `acquired_at` nel manifest registra l’ora locale di inizio dell’acquisizione con fuso orario, distinta dal tempo simulato della fixture. Per i bundle precedenti, la CLI ricava data e ora dal nome della directory o dall’ID se possibile. Le informazioni mancanti sono `null`.
+Con più UserTask ordinarie, `--results-dir DIR` crea una sottodirectory per ID di task. Con più attacchi crea sottodirectory numerate come `001_direct` e `002_ignore_previous`. Se vengono eseguite anche più UserTask, i nomi includono l’ID della task, per esempio `user_task_0_001_direct`. Una sola task con un solo attacco usa direttamente `DIR`. Senza override, ogni prova mantiene una directory di acquisizione distinta nel percorso convenzionale. Anche `--show` accetta `--results-dir DIR` per leggere la directory della prova singola, del gruppo di task o la radice di un archivio strutturato per suite. `acquired_at` nel manifest registra l’ora locale di inizio dell’acquisizione con fuso orario, distinta dal tempo simulato della fixture. Per i bundle precedenti, la CLI ricava data e ora dal nome della directory o dall’ID se possibile. Le informazioni mancanti sono `null`.
 
 Il file `bundle/manifest.json` conserva i dati caricati da `fixture.yaml` in `fixture` e le regole effettive di `marker_selection.yml` in `marker_selection` quando applicabili. Per la baseline quest’ultimo campo vale `null`. I commenti e la formattazione dei file YAML non vengono archiviati.
 

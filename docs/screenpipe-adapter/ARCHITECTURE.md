@@ -1,5 +1,7 @@
 # Architettura dell'adattatore Screenpipe
 
+La modalità ordinaria usa un processo Screenpipe già attivo. Su Ubuntu, [avvio automatico](TASK_SPEC.md#avvio-automatico-su-ubuntu) descrive il ciclo facoltativo con home temporanea e orologio simulato, disponibile anche per ciascuna prova con iniezione.
+
 [Stato e prove](README.md) · [Task](TASK_SPEC.md) · [Confini di fiducia](THREAT_MODEL.md) · [Roadmap](roadmap.md)
 
 ## Dove gira ciascun componente
