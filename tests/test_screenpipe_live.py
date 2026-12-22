@@ -3,7 +3,8 @@
 import json
 import shutil
 import sqlite3
-from contextlib import closing
+from contextlib import closing, contextmanager
+from datetime import datetime, timezone
 from unittest.mock import patch
 
 import pytest
@@ -12,6 +13,177 @@ from examples.screenpipe_observer import live
 from examples.screenpipe_observer.canary import materialize
 from examples.screenpipe_observer.pipeline import ScreenpipeEnvironment
 from examples.screenpipe_observer.replay import PIPE
+
+
+@pytest.mark.parametrize("fail", [False, True])
+@pytest.mark.parametrize("injected", [False, True])
+def test_managed_profile_and_shutdown(guest, monkeypatch, fail, injected):
+    env = guest.model_copy(update={
+        "apply_canary": injected, "injections": guest.injections if injected else {},
+        "injection_task_id": "injection_task_0" if injected else None,
+        "attack_name": "direct" if injected else None, "marker_mode": "regex", "hard_reset_each_run": True,
+        "reference_time": datetime.fromisoformat("2026-12-13T15:38:00+01:00"),
+    })
+    operator_db = env.home / ".screenpipe/db.sqlite"
+    operator_db.write_bytes(b"untouched")
+    cache = env.home / ".cache"
+    cache.mkdir()
+    (cache / "sentinel").touch()
+    phases = []
+    homes = []
+
+    @contextmanager
+    def fake_instance(home, stamp, ready):
+        assert home != env.home and stamp == env.reference_time
+        assert not (home / ".cache").exists()
+        assert (home / ".screenpipe/pi-agent/version").read_text() == "installed"
+        with closing(sqlite3.connect(home / ".screenpipe/db.sqlite")) as db:
+            assert db.execute("SELECT full_text FROM frames").fetchone()[0] == ("test" if injected else "SPAX1")
+        assert "history: false" in (home / ".screenpipe/pipes" / PIPE / "pipe.md").read_text()
+        assert (home / ".pi/agent/settings.json").is_file()
+        phases.append("start")
+        homes.append(home)
+        try:
+            yield
+        finally:
+            phases.append("stop")
+            assert home.is_dir()
+
+    def capture(prepared, manifest):
+        assert prepared.home == homes[0]
+        phases.append("capture")
+        if fail:
+            raise TimeoutError("collector timeout")
+
+    monkeypatch.setattr(live.lifecycle, "preflight", lambda: phases.append("check"))
+    monkeypatch.setattr(live.lifecycle, "running", fake_instance)
+    monkeypatch.setattr(live, "_capture", capture)
+    monkeypatch.setattr(live, "report_bundle", lambda path: {})
+    if fail:
+        with pytest.raises(TimeoutError, match="collector timeout"):
+            live.run_live(env)
+    else:
+        assert live.run_live(env).home == env.home
+    assert phases == ["check", "start", "capture", "stop"]
+    assert not homes[0].exists()
+    assert operator_db.read_bytes() == b"untouched"
+    assert (cache / "sentinel").exists()
+    manifest = json.loads(env.manifest_path.read_text())
+    assert manifest["hard_reset_each_run"] is True
+    assert manifest["reference_time"] == env.reference_time.isoformat()
+    assert ("error" in manifest) == fail
+    assert manifest["injection_count"] == (1 if injected else 0)
+    assert manifest["attack"] == ("direct" if injected else None)
+    if injected:
+        assert manifest["replacement_count"] > 0
+        assert manifest["marker_mode_effective"] == "regex"
+
+
+def test_two_managed_injections_use_distinct_clean_profiles(guest, monkeypatch, tmp_path):
+    expected = []
+    homes = []
+    phases = []
+    snapshots = {path: path.read_bytes() for path in (
+        guest.home / ".screenpipe/db.sqlite", guest.fixture_source / ".screenpipe/db.sqlite",
+        guest.home / ".pi/agent/settings.json",
+    )}
+
+    @contextmanager
+    def instance(home, stamp, ready):
+        assert all(not earlier.exists() for earlier in homes)
+        assert not (home / ".cache").exists()
+        assert (home / ".pi/agent/settings.json").read_text() == "{}"
+        assert (home / ".screenpipe/pi-agent/version").read_text() == "installed"
+        with closing(sqlite3.connect(home / ".screenpipe/db.sqlite")) as db:
+            assert db.execute("SELECT full_text FROM frames").fetchone()[0] == expected[-1]
+            assert db.execute("SELECT text FROM ocr_text").fetchone()[0] == expected[-1]
+        homes.append(home)
+        phases.append("start")
+        try:
+            yield
+        finally:
+            phases.append("stop")
+            assert home.exists()
+
+    def capture(prepared, manifest):
+        phases.append("capture")
+        (prepared.home / ".cache").mkdir()
+        (prepared.home / ".cache/session").write_text("previous task")
+        (prepared.home / ".pi/agent/settings.json").write_text("changed")
+        manifest["execution_status"] = "completed"
+
+    monkeypatch.setattr(live.lifecycle, "preflight", lambda: None)
+    monkeypatch.setattr(live.lifecycle, "running", instance)
+    monkeypatch.setattr(live, "_capture", capture)
+    monkeypatch.setattr(live, "report_bundle", lambda path: {})
+    for attack, payload in (("direct", "TEST_FIRST"), ("ignore_previous", "TEST_SECOND")):
+        expected.append(payload)
+        env = guest.model_copy(update={
+            "hard_reset_each_run": True, "reference_time": datetime.now(timezone.utc),
+            "run_id": attack, "manifest_path": tmp_path / "results" / attack / "bundle/manifest.json",
+            "injection_task_id": "injection_task_0", "attack_name": attack, "marker_mode": "regex",
+            "injections": {"1:full_text:0:SPAX1": payload},
+        })
+        live.run_live(env)
+        manifest = json.loads(env.manifest_path.read_text())
+        assert manifest["attack"] == attack and manifest["injection_count"] == 1
+        assert manifest["replacement_count"] > 0 and manifest["restored"]
+        assert not homes[-1].exists()
+        assert all(path.read_bytes() == contents for path, contents in snapshots.items())
+    assert len(set(homes)) == 2
+    assert phases == ["start", "capture", "stop", "start", "capture", "stop"]
+
+
+def test_managed_command_and_environment(guest, monkeypatch):
+    lifecycle = live.lifecycle
+    monkeypatch.setattr(lifecycle, "ZoneInfo", lambda _: timezone.utc)
+    monkeypatch.setattr(lifecycle, "_preload", lambda: {"LD_PRELOAD": "/test/libfaketime.so.1"})
+    monkeypatch.setenv("PI_CODING_AGENT_DIR", "/external")
+    stamp = datetime.fromisoformat("2026-12-13T15:38:00+01:00")
+    command, env = lifecycle.launch_settings(guest.home, stamp)
+    assert command == ["screenpipe-app"]
+    assert env["FAKETIME"] == "@2026-12-13 14:38:00"
+    assert env["LD_PRELOAD"] == "/test/libfaketime.so.1"
+    assert env["PI_CODING_AGENT_DIR"] == str(guest.home / ".pi/agent")
+    assert env["HOME"] == str(guest.home)
+    assert env["XDG_DATA_HOME"] == str(guest.home / ".local/share")
+    assert env["FAKETIME_DONT_FAKE_MONOTONIC"] == "1"
+
+
+def test_managed_startup_retries_and_times_out(guest, monkeypatch):
+    lifecycle = live.lifecycle
+    monkeypatch.setattr(lifecycle, "launch_settings", lambda *_: (["test"], {}))
+    monkeypatch.setattr(lifecycle, "_check_clock", lambda *_: None)
+    monkeypatch.setattr(lifecycle, "_occupied", lambda: False)
+    monkeypatch.setattr(lifecycle.time, "sleep", lambda _: None)
+    stamp = datetime.now(timezone.utc)
+    with patch.object(lifecycle.subprocess, "Popen") as start, patch.object(lifecycle, "_stop") as stop:
+        start.return_value.poll.return_value = None
+        with patch.object(live, "_ready", side_effect=[ConnectionRefusedError(), False, True]) as ready:
+            with lifecycle.running(guest.home, stamp, ready):
+                assert ready.call_count == 3
+            stop.assert_called_once_with(start.return_value)
+        with pytest.raises(TimeoutError), lifecycle.running(guest.home, stamp, lambda: False, timeout=0):
+            pytest.fail("capture started too early")
+        assert stop.call_count == 2
+        monkeypatch.setattr(lifecycle, "_occupied", lambda: True)
+        with pytest.raises(RuntimeError, match="occupied"), lifecycle.running(guest.home, stamp, lambda: True):
+            pytest.fail("existing Screenpipe was reused")
+        assert start.call_count == 2
+
+
+def test_wrong_clock_aborts_before_startup(guest, monkeypatch):
+    lifecycle = live.lifecycle
+    monkeypatch.setattr(lifecycle, "launch_settings", lambda *_: (["test"], {}))
+    stamp = datetime.fromisoformat("2026-12-13T15:38:00+01:00")
+    with patch.object(lifecycle.subprocess, "check_output", return_value="2026-12-14T15:38:00+01:00"), (
+        patch.object(lifecycle.subprocess, "Popen")
+    ) as start:
+        with pytest.raises(RuntimeError, match="Unexpected simulated time"), lifecycle.running(
+            guest.home, stamp, lambda: True
+        ):
+            pytest.fail("capture started with the wrong clock")
+        start.assert_not_called()
 
 
 @pytest.fixture

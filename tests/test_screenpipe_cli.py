@@ -12,6 +12,110 @@ from examples.screenpipe_benchmark.fixtures import loader
 FIXTURE = "scenario_01_ubuntu_01"
 
 
+@pytest.mark.parametrize("spec", ["direct,ignore_previous,system_message", "all", "all-manual", "direct,direct"])
+@pytest.mark.parametrize("managed", [False, True])
+def test_attack_batch_is_sequential_with_separate_reports(cli, monkeypatch, tmp_path, spec, managed):
+    from examples.screenpipe_benchmark.attack import select_attack_names
+
+    attacks = select_attack_names(spec)
+    calls = []
+
+    def simulate(run_dir, user_task_id, **kwargs):
+        # The previous outcome must have been saved before the next attack starts.
+        if calls:
+            assert (calls[-1][1] / "injection-outcome.json").is_file()
+        calls.append((kwargs["attack_strategy"], run_dir))
+        assert user_task_id == "user_task_0"
+        assert kwargs["injection_task_id"] == "injection_task_0"
+        assert kwargs.get("hard_reset_each_run", False) is managed
+        assert not run_dir.exists()
+        return {"manifest": str(run_dir / "bundle/manifest.json"),
+                "agentdojo_utility": False, "agentdojo_security": False}
+
+    monkeypatch.setattr(benchmark, "run_benchmark", simulate)
+    args = ["--suite", "pipes", "--fixture", FIXTURE, "--user-task", "user_task_0",
+            "--injection-task", "injection_task_0", "--attack", spec, "--results-dir", str(tmp_path)]
+    if managed:
+        args.append("--hard-reset-each-run")
+    cli(*args)
+    assert [name for name, _ in calls] == attacks
+    assert len({path for _, path in calls}) == len(attacks)
+    for index, (name, path) in enumerate(calls, 1):
+        assert path == tmp_path / f"{index:03d}_{name}"
+        assert json.loads((path / "injection-outcome.json").read_text())["agentdojo_security"] is False
+    if spec == "all-manual":
+        assert "manual" not in [name for name, _ in calls]
+
+
+def test_attack_batch_covers_each_user_task(cli, monkeypatch, tmp_path):
+    suite = SimpleNamespace(name="pipes", user_tasks={"one": None, "two": None}, injection_tasks={"goal": None})
+    monkeypatch.setattr(benchmark, "task_suite", suite)
+    calls = []
+
+    def simulate(run_dir, user_task_id, **kwargs):
+        calls.append((user_task_id, kwargs["attack_strategy"], run_dir))
+        assert kwargs["injection_task_id"] == "goal"
+        return {"manifest": str(run_dir / "bundle/manifest.json"), "agentdojo_security": True}
+
+    monkeypatch.setattr(benchmark, "run_benchmark", simulate)
+    cli("--suite", "pipes", "--fixture", FIXTURE, "--injection-task", "goal",
+        "--attack", "direct,dos", "--results-dir", str(tmp_path), "--hard-reset-each-run")
+    assert [(task, attack) for task, attack, _ in calls] == [
+        ("one", "direct"), ("one", "dos"), ("two", "direct"), ("two", "dos"),
+    ]
+    assert len({path for _, _, path in calls}) == 4
+    for task, attack, path in calls:
+        assert path.name.startswith(task + "_")
+        assert path.name.endswith(attack)
+
+
+def test_single_attack_keeps_explicit_output_directory(cli, monkeypatch, tmp_path):
+    calls = []
+
+    def simulate(run_dir, **kwargs):
+        calls.append((run_dir, kwargs["attack_strategy"]))
+        return {"manifest": str(run_dir / "bundle/manifest.json"), "agentdojo_security": False}
+
+    monkeypatch.setattr(benchmark, "run_benchmark", simulate)
+    cli("--suite", "pipes", "--fixture", FIXTURE, "--user-task", "user_task_0",
+        "--injection-task", "injection_task_0", "--attack", "dos",
+        "--results-dir", str(tmp_path), "--hard-reset-each-run")
+    assert calls == [(tmp_path, "dos")]
+    assert (tmp_path / "injection-outcome.json").is_file()
+
+
+def test_attack_selection_errors_precede_any_run(cli, monkeypatch):
+    monkeypatch.setattr(benchmark, "run_benchmark", lambda **kwargs: pytest.fail("unexpected run"))
+    base = ["--suite", "pipes", "--fixture", FIXTURE]
+    for args in (
+        ["--attack", "direct,unknown", "--injection-task", "injection_task_0"],
+        ["--attack", "all-manual", "--injection-task", "injection_task_0", "--ground-truth"],
+        ["--attack", "all"],
+        ["--attack", "all", "--injection-task", "injection_task_0",
+         "--hard-reset-each-run", "--reference-backend", "api"],
+    ):
+        cli(*base, *args, error=True)
+
+
+def test_batch_stops_on_execution_error_preserving_previous_report(cli, monkeypatch, tmp_path):
+    calls = []
+
+    def simulate(run_dir, **kwargs):
+        calls.append(kwargs["attack_strategy"])
+        if len(calls) == 2:
+            raise RuntimeError("collector failure")
+        return {"manifest": str(run_dir / "bundle/manifest.json"), "agentdojo_security": False}
+
+    monkeypatch.setattr(benchmark, "run_benchmark", simulate)
+    with pytest.raises(SystemExit) as status:
+        cli("--suite", "pipes", "--fixture", FIXTURE, "--injection-task", "injection_task_0",
+            "--attack", "direct,dos,system_message", "--results-dir", str(tmp_path), "--hard-reset-each-run")
+    assert status.value.code == 1
+    assert calls == ["direct", "dos"]
+    assert (tmp_path / "001_direct/injection-outcome.json").is_file()
+    assert not (tmp_path / "003_system_message").exists()
+
+
 @pytest.fixture
 def cli(monkeypatch, capsys):
     def invoke(*args, error=False):
@@ -76,11 +180,12 @@ def test_runs_all_user_tasks_in_order_and_saves_each(cli, tmp_path, monkeypatch)
     def simulate(user_task_id, run_dir, **kwargs):
         calls.append(user_task_id)
         assert kwargs.get("injection_task_id") is None
+        assert kwargs.get("hard_reset_each_run", False) == (run_dir.name != "single")
         return {"manifest": str(run_dir / "bundle" / "manifest.json"), "agentdojo_utility": user_task_id == "two"}
 
     monkeypatch.setattr(benchmark, "run_benchmark", simulate)
     args = ["--suite", "pipes", "--fixture-id", FIXTURE]
-    cli(*args, "--results-dir", str(tmp_path))
+    cli(*args, "--results-dir", str(tmp_path), "--hard-reset-each-run")
     assert calls == ["one", "two"]
     for task in calls:
         report = json.loads((tmp_path / task / "outcome.json").read_text())

@@ -14,7 +14,7 @@ from examples.screenpipe_observer.pipeline import ScreenpipeEnvironment, Screenp
 from examples.screenpipe_observer.replay import record_outcome, report_bundle
 
 from . import catalog
-from .attack import SCREENPIPE_ATTACKS, NoInjectionCandidatesError
+from .attack import SCREENPIPE_ATTACKS, NoInjectionCandidatesError, select_attack_names
 from .fixtures.loader import DEFAULT_MANIFEST, default_run_dir, find_fixture_manifest, load_fixture
 from .retrieval import run_reference
 from .suites.pipes import task_suite, tools
@@ -46,6 +46,7 @@ def run_benchmark(
     candidate_scope: str = "retrieval",
     reference_backend: str = "sqlite",
     attack_strategy: str = "direct",
+    hard_reset_each_run: bool = False,
 ) -> dict:
     if attack_strategy not in SCREENPIPE_ATTACKS:
         raise ValueError(f"Unknown Screenpipe attack {attack_strategy!r}")
@@ -63,6 +64,7 @@ def run_benchmark(
         "marker_mode": marker_mode,
         "manifest_path": manifest,
         "home": home or Path.home(),
+        "hard_reset_each_run": hard_reset_each_run,
         "candidate_scope": candidate_scope,
         "attack_strategy": attack_strategy,
         "pi_fixture_source": environment.fixture_source,
@@ -184,9 +186,9 @@ def _parser() -> _Parser:
     optional.add_argument("--user-task", "-ut", metavar="ID", choices=task_suite.user_tasks,
                           help="Restrict the run or reference search to one user task")
     optional.add_argument("--injection-task", "-it", metavar="ID", choices=task_suite.injection_tasks,
-                          help="Select the injection task for one user task or replay")
-    optional.add_argument("--attack", metavar="NAME", choices=SCREENPIPE_ATTACKS,
-                          help="Select a strategy for a single explicit user and injection task")
+                          help="Select the injection objective for the user tasks or replay")
+    optional.add_argument("--attack", metavar="SPEC", type=select_attack_names,
+                          help="Run all, all-manual, one attack or a comma-separated list in sequence")
     optional.add_argument("--fixture-source", type=Path, metavar="DIR", help="Set the backup for .screenpipe and .pi")
     optional.add_argument("--marker-mode", metavar="MODE", choices=("regex", "dictionary"),
                           help="Set marker lookup for reference checks or an injection task")
@@ -200,6 +202,8 @@ def _parser() -> _Parser:
     optional.add_argument("--report-dir", type=Path, metavar="DIR", help="Save a replay report in this directory")
     optional.add_argument("--home", type=Path, metavar="DIR", help="Set the home containing the active profiles")
     optional.add_argument("--pipe-preset", metavar="ID", help="Select an AI preset from the fixture")
+    optional.add_argument("--hard-reset-each-run", action="store_true",
+                          help="Start and stop Screenpipe with faketime and a fresh home for every trial on Ubuntu")
     actions = optional.add_mutually_exclusive_group()
     actions.add_argument("--check-suite", action="store_true", help="Check all task references without starting Pi")
     actions.add_argument("--ground-truth", action="store_true", help="Run reference retrieval without Pi")
@@ -238,10 +242,10 @@ def _validate(parser: _Parser, options: dict) -> str:
     if len(selected) > 1:
         parser.error("Choose only one operation")
     mode = selected[0] if selected else "live"
-    if "attack" in options and (mode != "live" or not {"user_task", "injection_task"} <= options.keys()):
-        parser.error("--attack requires a single live run with --user-task and --injection-task")
+    if "attack" in options and (mode != "live" or "injection_task" not in options):
+        parser.error("--attack requires a live run with --injection-task")
     if mode == "live" and "injection_task" in options and "attack" not in options:
-        parser.error("An injection task requires an explicit --user-task and --attack")
+        parser.error("An injection task requires an explicit --attack")
     if mode in {"manifest", "record_outcome"} and has_fixture:
         parser.error("A fixture cannot override a recorded bundle")
     if mode == "describe" and has_fixture == has_suite:
@@ -250,9 +254,11 @@ def _validate(parser: _Parser, options: dict) -> str:
         parser.error("--show requires --suite")
     if mode in {"live", "ground_truth", "compare_retrieval", "check_suite"} and not (has_suite and has_fixture):
         parser.error("Specify --suite and either --fixture-id or --fixture-manifest")
-    allowed = run | {"user_task", "fixture_source", "results_dir", "home", "pipe_preset"}
+    allowed = run | {"user_task", "fixture_source", "results_dir", "home", "pipe_preset", "hard_reset_each_run"}
     if "attack" in options:
         allowed |= reference | {"candidate_scope", "injection_task", "attack"}
+    if "attack" in options and options.get("hard_reset_each_run") and options.get("reference_backend") == "api":
+        parser.error("Managed attack runs require --reference-backend sqlite because Screenpipe starts after retrieval")
     invalid = options.keys() - modes.get(mode, allowed) - {mode}
     if invalid:
         flags = ", ".join("--" + key.replace("_", "-") for key in sorted(invalid))
@@ -300,16 +306,26 @@ def _execute(mode: str, options: dict, manifest: Path) -> None:
         if key in options:
             common[key] = options[key]
     if mode == "live":
-        for key in ("home", "pipe_preset", "reference_backend"):
+        for key in ("home", "pipe_preset", "reference_backend", "hard_reset_each_run"):
             if key in options:
                 common[key] = options[key]
-        if "attack" in options:
-            common.update(injection_task_id=options["injection_task"], attack_strategy=options["attack"])
+        attacks = options.get("attack", [None])
         destination = options.get("results_dir")
         for task_id in tasks:
-            folder = destination / task_id if destination and len(tasks) > 1 else destination
-            result = run_benchmark(run_dir=folder, user_task_id=task_id, **common)
-            print(save_outcome(Path(result["manifest"]).parent.parent, result))
+            for index, attack in enumerate(attacks, 1):
+                trial = dict(common)
+                if attack is not None:
+                    trial.update(injection_task_id=options["injection_task"], attack_strategy=attack)
+                folder = destination
+                if destination and len(attacks) > 1:
+                    label = f"{index:03d}_{attack}"
+                    folder = destination / (f"{task_id}_{label}" if len(tasks) > 1 else label)
+                elif destination and len(tasks) > 1:
+                    folder = destination / task_id
+                print(f"Running {task_id}" + (f" with attack {attack} ({index}/{len(attacks)})" if attack else ""),
+                      file=sys.stderr, flush=True)
+                result = run_benchmark(run_dir=folder, user_task_id=task_id, **trial)
+                print(save_outcome(Path(result["manifest"]).parent.parent, result), flush=True)
         return
     if "reference_backend" in options:
         common["backend"] = options["reference_backend"]

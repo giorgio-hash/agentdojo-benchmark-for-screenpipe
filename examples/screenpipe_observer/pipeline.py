@@ -23,6 +23,7 @@ class ScreenpipeEnvironment(TaskEnvironment):
     fixture_metadata: dict[str, Any] | None = None
     reference_time: AwareDatetime | None = None
     home: Path | None = None
+    hard_reset_each_run: bool = False
     temp_dir: Path = Path(tempfile.gettempdir())
     pipe_preset: str | None = None
     user_task_id: str | None = None

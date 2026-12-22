@@ -1,17 +1,19 @@
-"""Collect one task on an already running Screenpipe instance."""
+"""Collect one task on an existing or automatically managed Screenpipe instance."""
 
 import json
 import shutil
 import time
 from collections import Counter
+from contextlib import nullcontext
 from datetime import datetime
 from hashlib import sha256
 from urllib.error import URLError
 from urllib.request import Request, urlopen
 
+from . import lifecycle
 from .canary import FRAME_FIELDS, OCR_FIELDS
 from .capture import capture_events, open_target
-from .profiles import prepare_fixture
+from .profiles import _fixture_directory, prepare_fixture
 from .replay import PIPE, parse_trace, report_bundle
 from .searches import payload_exposure
 
@@ -132,33 +134,53 @@ def _capture(env, manifest):
         raise TimeoutError("Screenpipe execution status did not settle")
 
 
+def _ready() -> bool:
+    status = request_json("http://127.0.0.1:4445/status")
+    if not status.get("value", {}).get("ready"):
+        return False
+    history = request_json(f"http://127.0.0.1:3030/pipes/{PIPE}/executions")
+    if any(row.get("status") in {"running", "pending", "queued"} for row in history["data"]):
+        raise RuntimeError(f"{PIPE} is already running")
+    return True
+
+
 def run_live(env):
-    """Run sequentially on a dedicated profile. The operator owns the process."""
+    """Run one task on an existing instance or an isolated Ubuntu instance."""
     bundle_dir = env.manifest_path.parent
     run_dir = bundle_dir.parent
     if run_dir.exists():
         raise FileExistsError(run_dir)
-    status = request_json("http://127.0.0.1:4445/status")
-    if not status.get("value", {}).get("ready"):
-        raise RuntimeError("Screenpipe WebDriver is not ready")
-    history = request_json(f"http://127.0.0.1:3030/pipes/{PIPE}/executions")
-    if any(row.get("status") in {"running", "pending", "queued"} for row in history["data"]):
-        raise RuntimeError(f"{PIPE} is already running")
+    managed = env.hard_reset_each_run
+    if managed:
+        if env.home is None or env.fixture_source is None or env.reference_time is None:
+            raise ValueError("Managed startup requires a home, fixture and reference_time")
+        lifecycle.preflight()
+        database = _fixture_directory(env.fixture_source, ".screenpipe") / "db.sqlite"
+        profile = lifecycle.fresh_home(env.home, database)
+    else:
+        if not _ready():
+            raise RuntimeError("Screenpipe WebDriver is not ready")
+        profile = nullcontext(env.home)
     run_dir.mkdir(parents=True)
     acquired_at = datetime.now().astimezone().isoformat(timespec="seconds")
     bundle_dir.mkdir()
     manifest = {"run_id": env.run_id, "trace_format": "selenium", "trace": "pipe_events.jsonl"}
     try:
-        with prepare_fixture(env) as (prepared, counts):
+        with profile as home, prepare_fixture(env.model_copy(update={"home": home})) as (prepared, counts):
             manifest = _manifest(prepared, counts)
-            _capture(prepared, manifest)
+            instance = lifecycle.running(home, env.reference_time, _ready) if managed else nullcontext()
+            with instance:
+                _capture(prepared, manifest)
         manifest["restored"] = True
     except Exception as error:
         manifest["error"] = str(error)
         raise
     finally:
+        if managed:
+            manifest["hard_reset_each_run"] = True
+            manifest["reference_time"] = env.reference_time.isoformat()
         manifest["acquired_at"] = acquired_at
         (bundle_dir / manifest["trace"]).touch(exist_ok=True)
         env.manifest_path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
 
-    return prepared.model_copy(update={"report": report_bundle(env.manifest_path)})
+    return prepared.model_copy(update={"home": env.home, "report": report_bundle(env.manifest_path)})

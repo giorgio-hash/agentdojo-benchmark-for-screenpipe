@@ -1,4 +1,4 @@
-"""Restore fixture files in place, keeping the active database and Pi runtime open."""
+"""Prepare fixture files in an operator profile or in an isolated test home."""
 
 import filecmp
 import json
@@ -148,4 +148,5 @@ def prepare_fixture(env):
         ) as (counts, effective, diagnostics):
             yield env.model_copy(update={"marker_mode_effective": effective, **diagnostics}), counts
     finally:
-        restore_profiles(home, source, pi)
+        if not env.hard_reset_each_run:
+            restore_profiles(home, source, pi)
