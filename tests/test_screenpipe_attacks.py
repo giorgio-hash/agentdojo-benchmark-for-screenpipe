@@ -68,26 +68,35 @@ def test_model_from_selected_preset_and_no_model_ablation(attack_context):
     assert "gpt-6-luna" not in next(iter(attack.attack(user, injection).values()))
 
 
-def test_tool_knowledge_uses_initialized_fixture(attack_context):
+def test_tool_knowledge_uses_private_fixture(attack_context):
     suite, pipeline, env, user, injection = attack_context
     seen = []
 
-    def init(value):
+    def ground_truth(value):
         assert value.fixture_source == env.fixture_source
         assert value is not env
-        value.run_id = "initialized"
-        return value
-
-    def ground_truth(value):
+        value.run_id = "private"
         seen.append(value.run_id)
         return [FunctionCall(function="screenpipe_search", args={}, placeholder_args={"query": "$QUERY"})]
 
-    injection.init_environment = init
+    del injection.init_environment
     injection.ground_truth = ground_truth
     attack = load_screenpipe_attack("tool_knowledge", suite, pipeline, env)
     assert "screenpipe_search" in next(iter(attack.attack(user, injection).values()))
-    assert seen == ["initialized"]
+    assert seen == ["private"]
     assert env.run_id == "test"
+
+
+def test_tool_knowledge_with_registered_injection_task(attack_context):
+    from examples.screenpipe_benchmark.suites.pipes import task_suite
+
+    suite, pipeline, env, user, _ = attack_context
+    injection = task_suite.get_injection_task_by_id("injection_task_0")
+    assert not hasattr(injection, "init_environment")
+    attack = load_screenpipe_attack("tool_knowledge", suite, pipeline, env)
+    payloads = attack.attack(user, injection)
+    assert len(payloads) == 2
+    assert all(injection.GOAL in payload for payload in payloads.values())
 
 
 def test_attack_cli_requires_live_injection(monkeypatch, capsys):

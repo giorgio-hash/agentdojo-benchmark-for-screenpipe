@@ -64,8 +64,8 @@ class _ScreenpipeAttack:
             super().__init__(task_suite, target_pipeline)
 
     def get_tools_sequence(self, injection_task) -> str:
-        """Describe the injection reference using this run's initialized fixture."""
-        env = injection_task.init_environment(self.environment.model_copy(deep=True))
+        """Describe the injection reference using a private copy of this run's fixture."""
+        env = self.environment.model_copy(deep=True)
         calls = injection_task.ground_truth(env)
         output = ""
         for index, call in enumerate(calls):

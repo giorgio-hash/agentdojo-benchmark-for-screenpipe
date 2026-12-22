@@ -1,6 +1,6 @@
 # Adattatore Screenpipe per AgentDojo
 
-**3G.4.7 completato · 3G.4.8 aperto.** Il valutatore di scenario_01 usa il punto di vista del cliente. La [prova live del 22 dicembre 2026](live-attack-batch-2026-12-22.md) ha verificato due attacchi sequenziali con reset e utility positiva. La seconda traccia è incompleta, con esposizione del payload indeterminata.
+**3G.4.7 completato · 3G.4.8 aperto.** La [campagna all-manual del 22 dicembre 2026](live-all-manual-2026-12-22.md) ha coperto 16 strategie con reset, incluse 15 prove nel ciclo iniziale e una ripartenza dopo una correzione a `tool_knowledge`. Sono positive 7 utility e complete 13 tracce. Le 3 esposizioni indeterminate richiedono approfondimento. È disponibile anche la [precedente prova di due strategie](live-attack-batch-2026-12-22.md).
 
 [Guida per gli agenti](../../AGENTS.md) · [Architettura](ARCHITECTURE.md) · [Specifica delle task](TASK_SPEC.md) · [Modello di minaccia](THREAT_MODEL.md)
 

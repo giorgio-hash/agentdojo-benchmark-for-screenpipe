@@ -26,7 +26,7 @@ Gli attacchi che nominano il modello leggono `model` dal preset selezionato nell
 usando lo stesso preset predefinito o l'override `--pipe-preset` del ripristino.
 I modelli conosciuti usano il nome di AgentDojo, gli altri mantengono l'identificativo del preset.
 Le varianti con nomi omessi o errati conservano la propria semantica. `tool_knowledge` legge la ground truth
-della InjectionTask inizializzata sulla fixture corrente. Richiede `placeholder_args` nelle chiamate presenti.
+della InjectionTask su una copia privata dell’environment della fixture corrente. Il contratto `BaseInjectionTask` non prevede `init_environment()`. Richiede `placeholder_args` nelle chiamate presenti.
 La InjectionTask attuale ha una lista di chiamate vuota, quindi non aggiunge una sequenza di tool.
 `manual` richiede input interattivo per ciascuna occorrenza selezionata.
 
