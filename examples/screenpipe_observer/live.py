@@ -63,6 +63,7 @@ def _manifest(env, counts):
         "priority_review": None,
         "fixture_root": str(env.fixture_root),
         "fixture": env.fixture_metadata,
+        "pipe": PIPE,
         "pipe_preset": env.pipe_preset,
         "canary_replacements": {
             **{f"frames.{field}": counts.get(field, 0) for field in FRAME_FIELDS},

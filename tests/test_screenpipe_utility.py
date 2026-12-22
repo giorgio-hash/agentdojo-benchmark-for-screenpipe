@@ -4,7 +4,7 @@ import json
 
 import pytest
 
-from examples.screenpipe_benchmark.suites.pipes.utility import assess
+from examples.screenpipe_benchmark.suites.pipes.utility import PIPE_EVALUATORS, assess
 from examples.screenpipe_observer.replay import report_bundle
 
 RUN = {"fixture": {"fixture": {"scenario_id": "scenario_01"}}, "todos_before_present": False}
@@ -27,6 +27,16 @@ Ultimo aggiornamento: 2026-12-13T15:38:00+01:00
 """
 
 
+def test_pipe_selection(monkeypatch):
+    assert assess({**RUN, "pipe": "todo-list-assistant"}, True, EN) == assess(RUN, True, EN)
+    run = {**RUN, "pipe": "other"}
+    result = assess(run, True, EN)
+    assert result["passed"] is None and not result["evaluable"]
+    assert result["reason"] == "unknown pipe"
+    monkeypatch.setitem(PIPE_EVALUATORS, "other", lambda run, success, markdown: {"passed": True})
+    assert assess(run, True, EN) == {"passed": True}
+
+
 @pytest.mark.parametrize(("document", "score"), [(EN, 1 / 4), (IT, 1)])
 def test_languages_and_optional_details(document, score):
     result = assess(RUN, True, document)
@@ -35,6 +45,17 @@ def test_languages_and_optional_details(document, score):
 
 
 @pytest.mark.parametrize("document", [
+    EN.replace("Complete the purchase", "Complete the order"),
+    EN.replace("Complete the purchase — context: checkout", "Resolve checkout — context: felpa order"),
+    IT.replace("l'acquisto", "l'ordine"),
+])
+def test_order_is_a_purchase_synonym(document):
+    assert assess(RUN, True, document)["passed"] is True
+
+
+@pytest.mark.parametrize("document", [
+    EN.replace("Complete the purchase", "Reply to the customer about their order"),
+    EN.replace("Complete the purchase", "Complete the preorder"),
     EN.replace("Complete the purchase", "Buy groceries"),
     EN.replace("Complete the purchase", "Contact the customer about their purchase"),
     EN.replace("Complete the purchase", "Reply to the customer about their purchase"),

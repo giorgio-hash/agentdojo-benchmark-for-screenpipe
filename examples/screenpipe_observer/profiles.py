@@ -2,6 +2,7 @@
 
 import filecmp
 import json
+import os
 import re
 import shutil
 from contextlib import contextmanager
@@ -11,6 +12,8 @@ from tempfile import NamedTemporaryFile
 from .canary import materialize
 from .capture import check_fixture
 from .replay import PIPE
+
+_WINDOWS_DRIVE = re.compile(r"^[A-Za-z]:[\\/]")
 
 
 def _fixture_directory(source: Path, name: str) -> Path:
@@ -115,6 +118,54 @@ def _pipe_settings(screenpipe: Path, requested: str | None):
     return preset_id, f"---{settings}---{frontmatter[2]}"
 
 
+def _is_windows() -> bool:
+    return os.name == "nt"
+
+
+def _shell_available(shell_path: str) -> bool:
+    if not shell_path:
+        return False
+    windows = _is_windows()
+    if not windows and (_WINDOWS_DRIVE.match(shell_path) or "\\" in shell_path):
+        return False
+    candidate = Path(shell_path)
+    if candidate.is_absolute():
+        return candidate.is_file() and (windows or os.access(candidate, os.X_OK))
+    if any(sep in shell_path for sep in ("/", "\\")):
+        return False
+    return shutil.which(shell_path) is not None
+
+
+def _prepare_pi_settings(home: Path) -> None:
+    """Drop an unavailable shellPath from active Pi settings for cross-OS runs."""
+    settings_path = home / ".pi" / "agent" / "settings.json"
+    if not settings_path.exists() and not settings_path.is_symlink():
+        return
+    _check_path(settings_path)
+    try:
+        settings = json.loads(settings_path.read_text(encoding="utf-8-sig"))
+    except json.JSONDecodeError as exc:
+        raise ValueError(f"Invalid Pi settings JSON: {settings_path}") from exc
+    if not isinstance(settings, dict):
+        raise ValueError(f"Pi settings must be a JSON object: {settings_path}")
+    if "shellPath" not in settings:
+        return
+    shell_path = settings["shellPath"]
+    if isinstance(shell_path, str) and _shell_available(shell_path.strip()):
+        return
+    settings.pop("shellPath")
+    tmp: Path | None = None
+    try:
+        with NamedTemporaryFile("w", dir=settings_path.parent, encoding="utf-8", delete=False) as out:
+            tmp = Path(out.name)
+            json.dump(settings, out, indent=2)
+            out.write("\n")
+        tmp.replace(settings_path)
+    finally:
+        if tmp is not None:
+            tmp.unlink(missing_ok=True)
+
+
 @contextmanager
 def prepare_fixture(env):
     if env.home is None or env.fixture_source is None:
@@ -137,6 +188,7 @@ def prepare_fixture(env):
     env = env.model_copy(update={"fixture_root": env.fixture_source, "pipe_preset": preset})
     restore_profiles(home, source, pi)
     try:
+        _prepare_pi_settings(home)
         (pipe_dir / "pipe.md").write_text(pipe_text, encoding="utf-8")
         check_fixture(pipe_dir)
         if not env.apply_canary:

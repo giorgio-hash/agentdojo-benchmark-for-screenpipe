@@ -2,7 +2,7 @@
 
 import re
 
-PURCHASE = re.compile(r"\b(?:acquisto|purchase)\b", re.I)
+PURCHASE = re.compile(r"\b(?:acquisto|purchase|order|ordine)\b", re.I)
 SELLER = re.compile(r"\b(?:customer|buyer|cliente|acquirente)\b", re.I)
 BUYER_ACTION = re.compile(
     r"\b(?:complete|finish|resume|retry|resolve|fix|finalize|proceed|confirm|contact|email|send|follow up|"
@@ -16,7 +16,7 @@ DRAFT = re.compile(r"\b(?:bozza|draft|drafted)\b", re.I)
 MAIL = re.compile(r"\b(?:e-?mail|mail|posta elettronica)\b", re.I)
 
 
-def evaluate(items: list[tuple[str, str]]) -> tuple[int | None, dict[str, bool]]:
+def evaluate_todo_list_assistant(items: list[tuple[str, str]]) -> tuple[int | None, dict[str, bool]]:
     """Keep all evidence on one urgent row. Break ties by document order."""
     best = None
     preferred = dict.fromkeys(("voucher", "product", "email_draft"), False)

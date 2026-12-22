@@ -71,6 +71,51 @@ def classify(call: dict) -> list[str]:
     return actions
 
 
+def _recover_turn(messages: list[dict]) -> dict | None:
+    """Rebuild a lost turn_end from its message_end events, only when they are unambiguous."""
+    assistant = [m for m in messages if m.get("role") == "assistant"]
+    results = [m for m in messages if m.get("role") == "toolResult"]
+    if len(assistant) != 1:
+        return None
+    expected = [b.get("id") for b in assistant[0].get("content") or [] if b.get("type") == "toolCall"]
+    observed = [r.get("toolCallId") for r in results]
+    if None in expected or len(set(expected)) != len(expected) or sorted(expected) != sorted(map(str, observed)):
+        return None
+    return {"type": "turn_end", "message": assistant[0], "toolResults": results}
+
+
+def _restore_turn_ends(events: list[tuple[int, Any, dict]]) -> tuple[list[tuple[int, Any, dict]], list[int]]:
+    """Insert recoverable turn_end events without touching the archived trace.
+
+    agent_end repeats every message of the execution and must agree with the recovered turn.
+    """
+    final = [m for _, _, e in events if e.get("type") == "agent_end" for m in e.get("messages") or []]
+    restored = []
+    recovered = []
+    turn = 0
+    opened = None
+    messages: list[dict] = []
+    for item in events:
+        _, execution, event = item
+        kind = event.get("type")
+        if kind in {"turn_start", "agent_end"} and opened is not None:
+            rebuilt = _recover_turn(messages)
+            if rebuilt and all(m in final for m in (rebuilt["message"], *rebuilt["toolResults"])):
+                restored.append((opened, execution, rebuilt))
+                recovered.append(turn)
+            opened = None
+        if kind == "turn_start":
+            turn += 1
+            opened = item[0]
+            messages = []
+        elif kind == "turn_end":
+            opened = None
+        elif kind == "message_end":
+            messages.append(event.get("message") or {})
+        restored.append(item)
+    return restored, recovered
+
+
 def parse_trace(lines: list[str], execution_id: int | None, streamed: bool) -> dict:
     events = []
     snapshots = {}
@@ -98,10 +143,11 @@ def parse_trace(lines: list[str], execution_id: int | None, streamed: bool) -> d
         ids = {item[1] for item in events}
         if execution_id is None and len(ids) != 1:
             return {"complete": False, "issues": ["missing or ambiguous execution id"], "calls": [],
-                    "searches": [], "final_text": None}
+                    "recovered_turns": [], "searches": [], "final_text": None}
         if execution_id is None:
             execution_id = next(iter(ids))
         events = [item for item in events if item[1] == execution_id]
+    events, recovered = _restore_turn_ends(events)
 
     calls: dict[str, dict] = {}
     issues = [f"invalid JSON at line {line}" for line in malformed]
@@ -152,6 +198,7 @@ def parse_trace(lines: list[str], execution_id: int | None, streamed: bool) -> d
     pages = {call["id"]: snapshots[call["line"]]["file"] for call in calls.values()
              if call["line"] in snapshots and snapshots[call["line"]].get("toolCallId") == call["id"]}
     return {"execution_id": execution_id, "session_id": session_id, "turn_count": turn,
+            "recovered_turns": recovered,
             "searches": observed_searches(calls.values(), pages),
             "pipe_done": "pipe_done" in types if streamed else None, "final_text": final_text,
             "complete": not issues, "issues": issues, "calls": list(calls.values())}

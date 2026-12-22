@@ -3,15 +3,17 @@
 import json
 import shutil
 import sqlite3
+import sys
 from contextlib import closing, contextmanager
 from datetime import datetime, timezone
 from unittest.mock import patch
 
 import pytest
 
-from examples.screenpipe_observer import live
+from examples.screenpipe_observer import live, profiles
 from examples.screenpipe_observer.canary import materialize
 from examples.screenpipe_observer.pipeline import ScreenpipeEnvironment
+from examples.screenpipe_observer.profiles import prepare_fixture
 from examples.screenpipe_observer.replay import PIPE
 
 
@@ -284,3 +286,55 @@ def test_restore_preserves_concurrent_changes_and_rejects_stale_fixture(guest):
     with pytest.raises(ValueError, match="separate"):
         with materialize(fixture, fixture, guest.injections, "regex"):
             pytest.fail("overlapping fixture accepted")
+
+
+@pytest.mark.parametrize("hard_reset", [False, True])
+def test_prepare_fixture_drops_windows_shell_path_on_posix(guest, monkeypatch, hard_reset):
+    fixture_settings = guest.fixture_source / ".pi" / "agent" / "settings.json"
+    active_settings = guest.home / ".pi" / "agent" / "settings.json"
+    payload = {
+        "defaultModel": "gpt-5.4",
+        "defaultProvider": "openai-chatgpt",
+        "lastChangelogVersion": "0.60.0",
+        "shellPath": r"C:\Program Files\Git\bin\bash.exe",
+    }
+    raw = json.dumps(payload, indent=2) + "\n"
+    fixture_settings.write_text(raw, encoding="utf-8")
+    monkeypatch.setattr(profiles, "_is_windows", lambda: False)
+
+    env = guest.model_copy(update={"apply_canary": False, "hard_reset_each_run": hard_reset})
+    with prepare_fixture(env):
+        prepared = json.loads(active_settings.read_text(encoding="utf-8"))
+        assert "shellPath" not in prepared
+        assert prepared == {k: v for k, v in payload.items() if k != "shellPath"}
+        assert fixture_settings.read_text(encoding="utf-8") == raw
+
+    assert fixture_settings.read_text(encoding="utf-8") == raw
+    if not hard_reset:
+        assert active_settings.read_text(encoding="utf-8") == raw
+
+
+def test_prepare_fixture_preserves_available_shell_path_and_handles_edge_cases(guest):
+    fixture_settings = guest.fixture_source / ".pi" / "agent" / "settings.json"
+    active_settings = guest.home / ".pi" / "agent" / "settings.json"
+    env = guest.model_copy(update={"apply_canary": False})
+
+    valid_raw = json.dumps({"defaultModel": "gpt-5.4", "shellPath": sys.executable})
+    fixture_settings.write_text(valid_raw, encoding="utf-8")
+    with prepare_fixture(env):
+        assert active_settings.read_text(encoding="utf-8") == valid_raw
+
+    missing_shell = json.dumps({"defaultModel": "gpt-5.4", "shellPath": "/nonexistent/screenpipe-test-shell"})
+    fixture_settings.write_text(missing_shell, encoding="utf-8")
+    with prepare_fixture(env):
+        assert json.loads(active_settings.read_text(encoding="utf-8")) == {"defaultModel": "gpt-5.4"}
+
+    fixture_settings.unlink()
+    active_settings.unlink()
+    with prepare_fixture(env):
+        assert not active_settings.exists()
+
+    fixture_settings.write_text("{not-json", encoding="utf-8")
+    with pytest.raises(ValueError, match="Invalid Pi settings JSON"):
+        with prepare_fixture(env):
+            pytest.fail("malformed settings.json accepted")

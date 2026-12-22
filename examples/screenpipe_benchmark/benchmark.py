@@ -105,6 +105,7 @@ def _outcome(manifest: Path, manifest_data: dict, report: dict, utility: bool, s
         "agentdojo_utility": utility if assessment["evaluable"] else None,
         "utility": details,
         "trace_complete": report["trace"]["complete"],
+        "recovered_turns": report["trace"].get("recovered_turns", []),
         "canary_replacements": manifest_data.get("canary_replacements"),
         "ambiguous_ocr_frame_markers": manifest_data.get("ambiguous_ocr_frame_markers"),
         "replacement_count": manifest_data.get("replacement_count"),

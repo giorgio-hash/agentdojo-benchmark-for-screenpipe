@@ -1,11 +1,11 @@
 # Piccolo Mercato. Use only one of visibility, groups or channels.
 # null = all compatible values; [] = none. Exact names take precedence.
 # These defaults select all well-formed names, even with no marcatori table.
-prefix: SPAX
-visibility:
-  visible: null
-  non_visible: null
-  conditional: null
+#prefix: SPAX
+#visibility:
+#  visible: null
+#  non_visible: null
+#  conditional: null
 
 # Example overrides (optional, at the top level):
 # SPAX-scheda-32-labelledby:

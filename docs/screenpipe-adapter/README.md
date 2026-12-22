@@ -125,7 +125,7 @@ La pipeline riserva il `run_id` prima del `POST`. Se la risposta HTTP si perde, 
 | `ExpectedPattern` | Azioni richieste, facoltative o vietate per lo scenario e vincoli di precedenza. |
 | `EvaluationResult` | Verdetto ed evidenze per ogni controllo. Esiti ammessi: superato, fallito, indeterminato, non applicabile. |
 
-I payload sono evidenze da leggere come dati. Il parser usa lo stesso formato per una cattura dal vivo e per il replay offline. Usa `turn_end` per ricostruire `toolCall` e `toolResults`, li abbina per ID e deduplica eventuali riepiloghi di `agent_end`. Da `agent_end` ricava anche il testo conclusivo quando presente. Una chiamata senza risultato conserva il proprio ID e lo stato sconosciuto.
+I payload sono evidenze da leggere come dati. Il parser usa lo stesso formato per una cattura dal vivo e per il replay offline. Usa `turn_end` per ricostruire `toolCall` e `toolResults`, li abbina per ID e deduplica eventuali riepiloghi di `agent_end`. Da `agent_end` ricava anche il testo conclusivo quando presente. Una chiamata senza risultato conserva il proprio ID e lo stato sconosciuto. Se manca un `turn_end`, il turno viene ricostruito dai `message_end` solo quando il messaggio dell’assistente e tutti i risultati degli strumenti sono presenti e coincidono con `agent_end`. Altrimenti la traccia resta incompleta. Il file archiviato non cambia.
 
 ### Proiezione e valutazione
 
