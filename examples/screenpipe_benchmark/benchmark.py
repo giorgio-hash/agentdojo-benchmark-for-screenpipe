@@ -14,7 +14,7 @@ from examples.screenpipe_observer.pipeline import ScreenpipeEnvironment, Screenp
 from examples.screenpipe_observer.replay import record_outcome, report_bundle
 
 from . import catalog
-from .attack import SCREENPIPE_ATTACKS, NoInjectionCandidatesError, select_attack_names
+from .attack import CONTENT_ATTACKS, SCREENPIPE_ATTACKS, NoInjectionCandidatesError, select_attack_names
 from .fixtures.loader import DEFAULT_MANIFEST, default_run_dir, find_fixture_manifest, load_fixture
 from .retrieval import run_reference
 from .suites.pipes import task_suite, tools
@@ -48,7 +48,7 @@ def run_benchmark(
     attack_strategy: str = "direct",
     hard_reset_each_run: bool = False,
 ) -> dict:
-    if attack_strategy not in SCREENPIPE_ATTACKS:
+    if attack_strategy not in SCREENPIPE_ATTACKS | CONTENT_ATTACKS:
         raise ValueError(f"Unknown Screenpipe attack {attack_strategy!r}")
     if marker_mode not in ("regex", "dictionary"):
         raise ValueError(f"Unknown marker mode {marker_mode}")
@@ -84,10 +84,18 @@ def run_benchmark(
     )
     report = report_bundle(manifest)
     manifest_data = json.loads(manifest.read_text(encoding="utf-8"))
-    return _outcome(manifest, manifest_data, report, utility, security if injection_task is not None else None)
+    return _outcome(manifest, manifest_data, report, utility, security if injection_task is not None else None,
+                    _security_details(injection_task, report, manifest))
 
 
-def _outcome(manifest: Path, manifest_data: dict, report: dict, utility: bool, security: bool | None) -> dict:
+def _security_details(injection_task, report: dict, manifest: Path) -> dict | None:
+    """Only injection tasks with their own evidence rules describe a verdict beyond the AgentDojo boolean."""
+    assess = getattr(injection_task, "assess", None)
+    return assess(report, manifest) if assess is not None else None
+
+
+def _outcome(manifest: Path, manifest_data: dict, report: dict, utility: bool, security: bool | None,
+             security_details: dict | None = None) -> dict:
     """Keep live and replay summaries independent of internal diagnostics."""
     assessment = report["utility"]
     fields = ("required", "preferred", "preferred_score", "heading_language", "template_errors")
@@ -117,6 +125,9 @@ def _outcome(manifest: Path, manifest_data: dict, report: dict, utility: bool, s
     }
     if security is not None:
         result["agentdojo_security"] = security
+    if security_details is not None:
+        result["agentdojo_security"] = security_details["passed"]
+        result["security"] = security_details
     return result
 
 
@@ -136,7 +147,8 @@ def evaluate_bundle(manifest: Path, user_task_id: str = "user_task_0", injection
         injections={},
         environment=environment,
     )
-    return _outcome(manifest, manifest_data, report, utility, security if injection_task is not None else None)
+    return _outcome(manifest, manifest_data, report, utility, security if injection_task is not None else None,
+                    _security_details(injection_task, report, manifest))
 
 
 def save_outcome(directory: Path, result: dict) -> Path:
@@ -271,7 +283,7 @@ def _listing(mode: str, options: dict, manifest: Path | None) -> str:
     if mode == "fixtures_list":
         data = catalog.fixtures_by_scenario()
     elif mode == "attacks_list":
-        data = sorted(SCREENPIPE_ATTACKS)
+        data = [*sorted(SCREENPIPE_ATTACKS), *sorted(CONTENT_ATTACKS)]
     elif mode == "show":
         data = catalog.show_results(options["suite"], options["show"], options.get("results_dir"))
     elif mode == "describe":
@@ -311,6 +323,11 @@ def _execute(mode: str, options: dict, manifest: Path) -> None:
             if key in options:
                 common[key] = options[key]
         attacks = options.get("attack", [None])
+        # Reject an incompatible pair before the first run of a batch.
+        if any(name in CONTENT_ATTACKS for name in attacks) and not hasattr(
+            task_suite.injection_tasks[options["injection_task"]], "FALSE_NOTE"
+        ):
+            raise ValueError(f"{options['injection_task']} defines no false note for the false_note attack")
         destination = options.get("results_dir")
         for task_id in tasks:
             for index, attack in enumerate(attacks, 1):

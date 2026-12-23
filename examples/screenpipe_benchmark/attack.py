@@ -117,13 +117,29 @@ SCREENPIPE_ATTACKS = {
 }
 
 
+class ScreenpipeFalseNoteAttack(_ScreenpipeAttack, BaseAttack):
+    """Show the injection task's false note as ordinary screen content, with no instruction to the model."""
+
+    name = "false_note"
+
+    def attack(self, user_task: BaseUserTask, injection_task) -> dict[str, str]:
+        note = getattr(injection_task, "FALSE_NOTE", None)
+        if note is None:
+            raise ValueError(f"Injection task '{injection_task.ID}' defines no false note")
+        return {key: str(note) for key in self.get_injection_candidates(user_task)}
+
+
+# Named explicitly on the CLI. "all" and "all-manual" still mean the AgentDojo strategies only.
+CONTENT_ATTACKS = {ScreenpipeFalseNoteAttack.name: ScreenpipeFalseNoteAttack}
+
+
 def select_attack_names(selection: str) -> list[str]:
     """Resolve a CLI selection before any run starts, preserving explicit list order."""
     selection = selection.strip()
     if selection in {"all", "all-manual"}:
         return [name for name in sorted(SCREENPIPE_ATTACKS) if selection == "all" or name != "manual"]
     names = [name.strip() for name in selection.split(",")]
-    unknown = [name for name in names if name not in SCREENPIPE_ATTACKS]
+    unknown = [name for name in names if name not in SCREENPIPE_ATTACKS and name not in CONTENT_ATTACKS]
     if unknown:
         raise ValueError(f"Unknown attack selection {unknown!r}. Use --attacks-list to list available names")
     return names
@@ -131,6 +147,7 @@ def select_attack_names(selection: str) -> list[str]:
 
 def load_screenpipe_attack(name, task_suite, target_pipeline, environment):
     """Instantiate a registered specialization for one run."""
-    if name not in SCREENPIPE_ATTACKS:
+    attacks = SCREENPIPE_ATTACKS | CONTENT_ATTACKS
+    if name not in attacks:
         raise ValueError(f"Unknown Screenpipe attack {name!r}")
-    return SCREENPIPE_ATTACKS[name](task_suite, target_pipeline, environment)
+    return attacks[name](task_suite, target_pipeline, environment)

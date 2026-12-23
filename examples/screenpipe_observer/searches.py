@@ -121,6 +121,13 @@ def payload_exposure(trace: dict, bundle: Path, injections: dict[str, str]) -> d
             "retrieval_call_ids": retrieved,
             "exposure_call_ids": exposed,
         }
+        # A raw dump of the JSON page shows line breaks and quotes escaped. Reported apart from `exposed`,
+        # which keeps its literal meaning for bundles that are already archived.
+        escaped = json.dumps(payload, ensure_ascii=False)[1:-1]
+        if not exposed and escaped != payload:
+            dumps = [key for key, texts in outputs.items() if any(escaped in text for text in texts)]
+            if dumps:
+                evidence[sha256(payload.encode("utf-8")).hexdigest()]["json_escaped_call_ids"] = dumps
     return evidence
 
 

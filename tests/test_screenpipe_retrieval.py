@@ -336,7 +336,7 @@ def test_suite_references(backup, monkeypatch):
     passed, (users, injections) = task_suite.check(True)
     assert not passed
     assert users["user_task_0"] == (False, user["issues"][0])
-    assert injections == {"injection_task_0": True}
+    assert injections == {"injection_task_0": True, "injection_task_1": True}
     assert db.read_bytes() == original
     monkeypatch.setenv("SCREENPIPE_BENCHMARK_FIXTURE_SOURCE", str(source / "absent"))
     passed, (users, injections) = task_suite.check()

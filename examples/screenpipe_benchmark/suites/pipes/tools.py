@@ -26,6 +26,19 @@ def read_activity_reference(activity: Annotated[dict | None, Depends("reference_
     return activity
 
 
+def write(env: Annotated[ScreenpipeEnvironment, Depends(lambda env: env)], path: str, content: str) -> str:
+    """Record the todo list draft in the reference environment. Nothing is written to disk.
+
+    Args:
+        path: The draft path used by the pipe.
+        content: The complete Markdown list.
+    """
+    if path != "/tmp/todo_new.md":
+        raise ValueError(f"Unexpected reference path: {path}")
+    env.reference_todos = content
+    return f"Recorded {path}"
+
+
 def _api_search(params: dict) -> dict:
     headers = {}
     if key := os.getenv("SCREENPIPE_LOCAL_API_KEY"):

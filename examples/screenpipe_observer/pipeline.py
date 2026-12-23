@@ -42,6 +42,8 @@ class ScreenpipeEnvironment(TaskEnvironment):
     report: dict[str, Any] | None = None
     reference_backend: str = "sqlite"
     reference_activity: dict[str, Any] | None = None
+    # Draft list produced by an injection task's reference call, never by a live run.
+    reference_todos: str | None = None
     # One (table, record_id, frame_id, column) per returned row, or None for audio/no text source.
     reference_fields: list[tuple[str, int, int, str] | None] = Field(default_factory=list)
 
