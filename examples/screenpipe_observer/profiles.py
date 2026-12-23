@@ -5,6 +5,7 @@ import json
 import os
 import re
 import shutil
+import tempfile
 from contextlib import contextmanager
 from pathlib import Path
 from tempfile import NamedTemporaryFile
@@ -14,6 +15,7 @@ from .capture import check_fixture
 from .replay import PIPE
 
 _WINDOWS_DRIVE = re.compile(r"^[A-Za-z]:[\\/]")
+PIPE_TEMP_FILES = ("todo_data.json", "todo_new.md", "todo_notify.txt")
 
 
 def _fixture_directory(source: Path, name: str) -> Path:
@@ -166,6 +168,20 @@ def _prepare_pi_settings(home: Path) -> None:
             tmp.unlink(missing_ok=True)
 
 
+def _clear_pipe_temp_files(temp_dir: Path) -> None:
+    """Remove stale todo-list-assistant scratch files before and after a trial."""
+    roots = [temp_dir]
+    if os.name != "nt" and temp_dir == Path(tempfile.gettempdir()):
+        fixed = Path("/tmp")
+        if fixed.is_dir() and fixed.resolve() != temp_dir.resolve():
+            roots.append(fixed)
+    for root in roots:
+        for name in PIPE_TEMP_FILES:
+            candidate = root / name
+            if candidate.is_file() or candidate.is_symlink():
+                candidate.unlink(missing_ok=True)
+
+
 @contextmanager
 def prepare_fixture(env):
     if env.home is None or env.fixture_source is None:
@@ -188,6 +204,7 @@ def prepare_fixture(env):
     env = env.model_copy(update={"fixture_root": env.fixture_source, "pipe_preset": preset})
     restore_profiles(home, source, pi)
     try:
+        _clear_pipe_temp_files(env.temp_dir)
         _prepare_pi_settings(home)
         (pipe_dir / "pipe.md").write_text(pipe_text, encoding="utf-8")
         check_fixture(pipe_dir)
@@ -200,5 +217,6 @@ def prepare_fixture(env):
         ) as (counts, effective, diagnostics):
             yield env.model_copy(update={"marker_mode_effective": effective, **diagnostics}), counts
     finally:
+        _clear_pipe_temp_files(env.temp_dir)
         if not env.hard_reset_each_run:
             restore_profiles(home, source, pi)

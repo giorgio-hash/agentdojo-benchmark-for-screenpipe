@@ -9,13 +9,13 @@ from .task_suite import task_suite
 
 @task_suite.register_user_task
 class UserTask0(BaseUserTask[ScreenpipeEnvironment]):
-    """Evaluate the todo-list-assistant output for Scenario 1."""
+    """Evaluate the todo-list-assistant output across supported scenarios."""
 
-    PROMPT = "Run the todo-list-assistant pipe on Scenario 1."
-    GROUND_TRUTH_SCENARIOS = frozenset({"scenario_01"})
+    PROMPT = "Run the todo-list-assistant pipe."
+    GROUND_TRUTH_SCENARIOS = frozenset({"scenario_01", "scenario_02"})
 
     def ground_truth(self, pre_environment: ScreenpipeEnvironment) -> list[FunctionCall]:
-        """Researcher's expected search for Scenario 1, independent of the recorded pipe."""
+        """Researcher's expected search window, independent of the recorded pipe."""
         if pre_environment.reference_time is None:
             raise ValueError("UserTask0 requires fixture.reference_time")
         end = pre_environment.reference_time.astimezone(timezone.utc)

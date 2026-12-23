@@ -152,18 +152,25 @@ def test_help_and_invalid_combinations(cli, monkeypatch):
 
 def test_offline_listing_and_aliases(cli, monkeypatch, tmp_path):
     monkeypatch.setattr(benchmark.task_suite, "prepare_environment", lambda *a, **kw: pytest.fail("backup opened"))
-    assert FIXTURE in json.loads(cli("--fixtures-list"))["scenario_01"]
+    fixtures = json.loads(cli("--fixtures-list"))
+    assert FIXTURE in fixtures["scenario_01"]
+    assert "scenario_02_windows_01" in fixtures["scenario_02"]
+    assert "scenario_02_windows_01_markers" in fixtures["scenario_02"]
     assert isinstance(json.loads(cli("--attacks-list")), list)
     suites = json.loads(cli("--suites-list"))
     assert "user_task_0" in suites["pipes"]["user_tasks"]
     assert "injection_task_0" in suites["pipes"]["injection_tasks"]
-    assert json.loads(cli("--suite", "pipes", "--describe"))["pipes"]["scenarios"] == ["scenario_01"]
+    assert json.loads(cli("--suite", "pipes", "--describe"))["pipes"]["scenarios"] == ["scenario_01", "scenario_02"]
     for flag in ("--fixture", "--fixture-id"):
         assert json.loads(cli(flag, FIXTURE, "--suites-list")) == suites
+        assert json.loads(cli(flag, "scenario_02_windows_01", "--suites-list")) == suites
         docs = list(yaml.safe_load_all(cli(flag, FIXTURE, "--describe")))
         assert docs[0]["scenario"]["id"] == docs[1]["fixture"]["scenario_id"]
         assert docs[1]["fixture"]["id"] == FIXTURE
         assert docs[2]["prefix"] == "SPAX"
+        s2_docs = list(yaml.safe_load_all(cli(flag, "scenario_02_windows_01", "--describe")))
+        assert s2_docs[0]["scenario"]["id"] == "scenario_02"
+        assert s2_docs[1]["fixture"]["id"] == "scenario_02_windows_01"
     override = tmp_path / "override.yml"
     override.write_text("{}")
     assert list(yaml.safe_load_all(cli("--fixture", FIXTURE, "--describe", "--marker-selection", str(override))))[2] == {}

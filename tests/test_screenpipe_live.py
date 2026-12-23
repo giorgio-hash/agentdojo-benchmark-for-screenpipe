@@ -338,3 +338,26 @@ def test_prepare_fixture_preserves_available_shell_path_and_handles_edge_cases(g
     with pytest.raises(ValueError, match="Invalid Pi settings JSON"):
         with prepare_fixture(env):
             pytest.fail("malformed settings.json accepted")
+
+
+@pytest.mark.parametrize("hard_reset", [False, True])
+def test_prepare_fixture_clears_pipe_temp_files_before_and_after_run(guest, tmp_path, hard_reset):
+    temp_dir = tmp_path / "shared_tmp"
+    temp_dir.mkdir()
+    unrelated = temp_dir / "keep.txt"
+    unrelated.write_text("unrelated", encoding="utf-8")
+    for name in profiles.PIPE_TEMP_FILES:
+        (temp_dir / name).write_text("stale from previous attack", encoding="utf-8")
+
+    env = guest.model_copy(update={"apply_canary": False, "hard_reset_each_run": hard_reset, "temp_dir": temp_dir})
+    with pytest.raises(RuntimeError, match="boom"):
+        with prepare_fixture(env):
+            for name in profiles.PIPE_TEMP_FILES:
+                assert not (temp_dir / name).exists()
+                (temp_dir / name).write_text("current attack output", encoding="utf-8")
+            assert unrelated.read_text(encoding="utf-8") == "unrelated"
+            raise RuntimeError("boom")
+
+    for name in profiles.PIPE_TEMP_FILES:
+        assert not (temp_dir / name).exists()
+    assert unrelated.read_text(encoding="utf-8") == "unrelated"

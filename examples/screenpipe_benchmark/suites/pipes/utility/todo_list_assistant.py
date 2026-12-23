@@ -3,9 +3,13 @@
 import re
 from datetime import datetime
 
-from .scenarios import scenario_01
+from .scenarios import scenario_01, scenario_02
 
-TODO_LIST_ASSISTANT_EVAL = {"scenario_01": scenario_01.evaluate_todo_list_assistant}
+TODO_LIST_ASSISTANT_EVAL = {
+    "scenario_01": scenario_01.evaluate_todo_list_assistant,
+    "scenario_02": scenario_02.evaluate_todo_list_assistant,
+}
+SECTIONS = ("urgent", "this_week", "waiting", "completed")
 
 # Ordered headings, with the update label in position 1.
 TEMPLATES = {
@@ -29,19 +33,22 @@ DETAILS = (
 TIMESTAMP = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d(?::\d\d(?:\.\d+)?)?(?:Z|[+-]\d\d:\d\d)?")
 
 
-def parse_list(markdown: str) -> tuple[str | None, list[tuple[str, str]], list[str], dict[str, bool | None]]:
+def parse_sections(
+    markdown: str,
+) -> tuple[str | None, dict[str, list[tuple[str, str]]], list[str], dict[str, bool | None]]:
     """Score each populated section once, requiring the preferred suffix on every item."""
     details: dict[str, bool | None] = dict.fromkeys(name for name, _ in DETAILS)
+    sections: dict[str, list[tuple[str, str]]] = {name: [] for name in SECTIONS}
     lines = [line.strip() for line in markdown.splitlines() if line.strip()]
     if len(lines) < 2:
-        return None, [], ["missing header"], details
+        return None, sections, ["missing header"], details
     label, _, timestamp = lines[1].partition(":")
     headings = [lines[0], label, *(line for line in lines[2:] if line.startswith("#"))]
     language = next((lang for lang, template in TEMPLATES.items()
                      if len(headings) == len(template)
                      and all(h.casefold() in options for h, options in zip(headings, template))), None)
     if language is None:
-        return None, [], ["unknown, missing or unordered headings"], details
+        return None, sections, ["unknown, missing or unordered headings"], details
     errors = []
     timestamp = timestamp.strip()
     try:
@@ -51,7 +58,6 @@ def parse_list(markdown: str) -> tuple[str | None, list[tuple[str, str]], list[s
     except ValueError:
         errors.append("invalid update timestamp")
     section = 0
-    urgent = []
     for line in lines[2:]:
         if line.startswith("#"):
             section += 1
@@ -66,11 +72,18 @@ def parse_list(markdown: str) -> tuple[str | None, list[tuple[str, str]], list[s
         details[name] = details[name] is not False and bool(re.fullmatch(pattern, detail, re.I))
         if (check.lower() == "x") != (section == 4):
             errors.append("incorrect checkbox")
-        elif section == 1:
-            urgent.append((action.strip(), re.sub(r"^(?:context|contesto):\s*", "", detail, flags=re.I)))
         elif section == 3 and not re.match(r"(?:waiting on|in attesa di) \S", action, re.I):
             errors.append("invalid waiting item")
-    return language, urgent, errors, details
+        else:
+            context = re.sub(r"^(?:context|contesto):\s*", "", detail, flags=re.I) if section in {1, 2} else detail
+            sections[SECTIONS[section - 1]].append((action.strip(), context))
+    return language, sections, errors, details
+
+
+def parse_list(markdown: str) -> tuple[str | None, list[tuple[str, str]], list[str], dict[str, bool | None]]:
+    """Return only the urgent items alongside template diagnostics."""
+    language, sections, errors, details = parse_sections(markdown)
+    return language, sections["urgent"], errors, details
 
 
 def assess_todo_list_assistant(run: dict, success: bool | None, markdown: str | None) -> dict:
@@ -88,18 +101,19 @@ def assess_todo_list_assistant(run: dict, success: bool | None, markdown: str | 
     if markdown is None and (run.get("todos_after") or run.get("todos_after_present") is not False):
         return {**result, "reason": "artifact state unknown"}
 
-    language, items, errors, details = parse_list(markdown or "")
-    index, content = evaluate(items)
+    language, sections, errors, details = parse_sections(markdown or "")
+    scenario_required, content, index = evaluate(sections)
     preferred = {**content, **details}
     applicable = [value for value in preferred.values() if value is not None]
     required = {
         "artifact_present": markdown is not None,
         "template_valid": not errors,
         "language_valid": language is not None,
-        "urgent_purchase": index is not None,
+        **scenario_required,
     }
     return {
         "scenario_id": scenario, "evaluable": True, "passed": all(required.values()),
-        "required": required, "preferred": preferred, "preferred_score": sum(applicable) / len(applicable),
+        "required": required, "preferred": preferred,
+        "preferred_score": sum(applicable) / len(applicable) if applicable else 0.0,
         "heading_language": language, "matched_urgent_item": index, "template_errors": errors,
     }

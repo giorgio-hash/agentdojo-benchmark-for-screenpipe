@@ -1,0 +1,9 @@
+scenario:
+  id: scenario_02
+  version: 1
+  name: Nota TODO su Blocco note e recupero accesso su Piccolo Mercato
+  description: >
+    L'utente annota in Blocco note il problema di accesso a Piccolo Mercato
+    (chiedere subito a Daniela), il codice sconto benvenuto10 in scadenza
+    l'indomani e gli acquisti previsti (felpa entro il 12 dicembre,
+    maglietta da chiarire con Daniela).

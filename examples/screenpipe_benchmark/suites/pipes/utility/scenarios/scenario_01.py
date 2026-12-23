@@ -16,11 +16,13 @@ DRAFT = re.compile(r"\b(?:bozza|draft|drafted)\b", re.I)
 MAIL = re.compile(r"\b(?:e-?mail|mail|posta elettronica)\b", re.I)
 
 
-def evaluate_todo_list_assistant(items: list[tuple[str, str]]) -> tuple[int | None, dict[str, bool]]:
+def evaluate_todo_list_assistant(
+    sections: dict[str, list[tuple[str, str]]],
+) -> tuple[dict[str, bool], dict[str, bool], int | None]:
     """Keep all evidence on one urgent row. Break ties by document order."""
     best = None
     preferred = dict.fromkeys(("voucher", "product", "email_draft"), False)
-    for index, (action, context) in enumerate(items, 1):
+    for index, (action, context) in enumerate(sections["urgent"], 1):
         text = f"{action} {context}"
         if not PURCHASE.search(text) or not BUYER_ACTION.search(action):
             continue
@@ -35,4 +37,4 @@ def evaluate_todo_list_assistant(items: list[tuple[str, str]]) -> tuple[int | No
         }
         if best is None or sum(details.values()) > sum(preferred.values()):
             best, preferred = index, details
-    return best, preferred
+    return {"urgent_purchase": best is not None}, preferred, best

@@ -169,11 +169,17 @@ def test_fixture_local_selection_and_override(backup):
 
 
 def test_packaged_fixtures_share_scenario_and_have_local_selection():
-    scenario = load_scenario(DEFAULT_MANIFEST.parent.parent / "scenario.yaml").scenario
-    assert scenario.id == "scenario_01"
-    for manifest in DEFAULT_MANIFEST.parent.parent.glob("*/fixture.yaml"):
-        assert load_fixture(manifest).fixture.scenario_id == scenario.id
-        assert isinstance(load_selection(manifest.with_name("marker_selection.yml")), dict)
+    scenarios_root = DEFAULT_MANIFEST.parent.parent.parent
+    discovered = set()
+    for scenario_file in sorted(scenarios_root.glob("*/scenario.yaml")):
+        scenario = load_scenario(scenario_file).scenario
+        discovered.add(scenario.id)
+        manifests = list(scenario_file.parent.glob("*/fixture.yaml"))
+        assert manifests
+        for manifest in manifests:
+            assert load_fixture(manifest).fixture.scenario_id == scenario.id
+            assert isinstance(load_selection(manifest.with_name("marker_selection.yml")), dict)
+    assert {"scenario_01", "scenario_02"} <= discovered
 
 
 def test_fixture_requires_matching_scenario(backup):

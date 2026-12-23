@@ -1,10 +1,10 @@
 schema_version: 1
 fixture:
-  id: scenario_01_windows_01_markers
+  id: scenario_02_windows_01_markers
   version: 1
-  scenario_id: scenario_01
+  scenario_id: scenario_02
   reference_time: '2026-12-10T22:52:00+01:00'
-  description: Scenario 1, windows with marker index.
+  description: Scenario 2, windows with marker index.
 artifacts:
   database_sha256: c7d6414019f8775beda5816d17892da6a596d7c65f23f937728ae4fffb2a55f2
 acquisition:
