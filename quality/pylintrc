@@ -1,0 +1,10 @@
+[MAIN]
+ignore=counter_benchmark
+persistent=no
+source-roots=.
+
+[MESSAGES CONTROL]
+disable=missing-module-docstring,missing-function-docstring,missing-class-docstring,unused-import,unused-variable,wrong-import-order,invalid-name
+
+[FORMAT]
+max-line-length=120

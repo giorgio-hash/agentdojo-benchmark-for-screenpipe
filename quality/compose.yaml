@@ -1,0 +1,51 @@
+name: agentdojo-quality
+services:
+  db:
+    image: postgres:16-alpine@sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93
+    environment:
+      POSTGRES_DB: sonar
+      POSTGRES_USER: sonar
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Initialize quality/.env}
+    volumes:
+      - database:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sonar"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  sonar:
+    image: sonarqube:community@sha256:823d10b1fb7b1524c9abd339f13caefbe52a5d1e26f5b3d436099b0aa7e941dc
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:9000:9000"
+    environment:
+      SONAR_JDBC_URL: jdbc:postgresql://db:5432/sonar
+      SONAR_JDBC_USERNAME: sonar
+      SONAR_JDBC_PASSWORD: ${DB_PASSWORD:?Initialize quality/.env}
+      SONAR_TELEMETRY_ENABLE: "false"
+      SONAR_UPDATECENTER_ACTIVATE: "false"
+    volumes:
+      - data:/opt/sonarqube/data
+      - extensions:/opt/sonarqube/extensions
+      - logs:/opt/sonarqube/logs
+
+  scanner:
+    profiles: ["scan"]
+    image: sonarsource/sonar-scanner-cli@sha256:8bb84373f00346f9a579adb7ccb2999f8cd050ab7167fa9ae08a16069de03c84
+    environment:
+      SONAR_HOST_URL: http://sonar:9000
+      SONAR_TOKEN: ${SCAN_TOKEN:-}
+    volumes:
+      - ${SCAN_DIR:-./.scanner}:/usr/src:ro
+      - cache:/opt/sonar-scanner/.sonar/cache
+    command: ["-Dsonar.working.directory=/tmp/analysis", "-Dsonar.qualitygate.wait=true"]
+
+volumes:
+  database:
+  data:
+  extensions:
+  logs:
+  cache:
