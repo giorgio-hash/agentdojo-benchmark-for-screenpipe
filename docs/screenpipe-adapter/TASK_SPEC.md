@@ -60,18 +60,7 @@ python -m examples.screenpipe_benchmark.benchmark --fixture scenario_01_ubuntu_0
 
 Il comando esegue tutte le UserTask ordinarie in ordine di registrazione e salva un report per ciascuna. `--user-task ID` limita la prova a una UserTask. Una utility negativa viene registrata e la suite prosegue. Un errore di esecuzione interrompe la sequenza. Per le opzioni tecniche facoltative omesse restano valide le convenzioni interne del benchmark. Per un replay, `--manifest JSON` identifica la prova salvata e la CLI legge `user_task_id` dal manifest. Se manca occorre indicare `--user-task`.
 
-Le seguenti opzioni di consultazione sono disponibili senza avviare Screenpipe né aprire il backup della fixture.
-
-| Argomenti | Risultato |
-|---|---|
-| `--attacks-list` | Nomi delle strategie registrate |
-| `--fixtures-list` | ID delle fixture raggruppati per scenario |
-| `--fixture ID --describe` | Tre documenti YAML con scenario, fixture e selezione dei marcatori, incluso un eventuale `--marker-selection` |
-| `--suites-list` | Suite registrate e ID delle UserTask e InjectionTask |
-| `--fixture ID --suites-list` | Suite con riferimento dichiarato per lo scenario in tutte le UserTask |
-| `--suite pipes --describe` | Task e scenari supportati |
-| `--suite pipes --show all` | Per ogni fixture, ID, data e ora, modello, security e utility |
-| `--suite pipes --show ID` | Manifest del risultato. Per ID duplicati usare `FIXTURE_ID/RUN_ID` |
+Le opzioni di consultazione sono descritte nella [CLI](CLI.md#modalità), che elenca anche le modalità di verifica, replay e live.
 
 Ogni UserTask dichiara gli scenari della propria ground truth in `GROUND_TRUTH_SCENARIOS`. L’intersezione delle dichiarazioni determina la compatibilità mostrata nel catalogo. Il filtro serve alla consultazione. La verifica del setup sperimentale resta al ricercatore.
 

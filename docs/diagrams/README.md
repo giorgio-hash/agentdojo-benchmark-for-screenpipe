@@ -2,7 +2,7 @@
 
 Ventidue diagrammi PlantUML spiegano come preparare AgentDojo, confrontare un agente con e senza prompt injection, leggere i risultati e creare estensioni. Otto viste approfondiscono i collegamenti tra classi, oggetti, messaggi e chiamate nel codice. Le viste descrivono il codice di questo checkout; comandi e nomi dei modelli sono quelli accettati dal repository, non un catalogo aggiornato dei provider.
 
-La struttura riprende `C:\screenpipe\screenpipe\docs\diagrams`: sorgenti divisi per vista, stile monocromatico condiviso, una domanda per diagramma, riferimenti al codice e immagini SVG/PNG in una gerarchia corrispondente. Qui il percorso parte dall'uso del benchmark e arriva ai componenti interni.
+La struttura riprende la raccolta di riferimento in `../../../../screenpipe/docs/diagrams` (repository Screenpipe, cartella fratella): sorgenti divisi per vista, stile monocromatico condiviso, una domanda per diagramma, riferimenti al codice e immagini SVG/PNG in una gerarchia corrispondente. Qui il percorso parte dall'uso del benchmark e arriva ai componenti interni.
 
 ## Percorso di lettura
 
