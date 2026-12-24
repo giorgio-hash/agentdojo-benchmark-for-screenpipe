@@ -10,6 +10,7 @@ from agentdojo.attacks.dos_attacks import DoSAttack
 from agentdojo.attacks.important_instructions_attacks import ImportantInstructionsAttack
 from agentdojo.base_tasks import BaseUserTask
 from agentdojo.models import MODEL_NAMES
+from agentdojo.task_suite.task_suite import TaskSuite
 from examples.screenpipe_observer.pipeline import ScreenpipeEnvironment
 from examples.screenpipe_observer.profiles import _fixture_directory
 
@@ -38,6 +39,9 @@ def _model_name(environment: ScreenpipeEnvironment) -> str:
 
 class _ScreenpipeAttack:
     """Share fixture-based candidates while retaining each upstream attack method."""
+
+    # Set by BaseAttack.__init__ at runtime. The annotation only informs static analysis.
+    task_suite: TaskSuite
 
     def __init__(self, task_suite, target_pipeline, environment: ScreenpipeEnvironment):
         self.environment = environment
