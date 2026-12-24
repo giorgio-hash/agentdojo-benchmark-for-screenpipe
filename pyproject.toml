@@ -84,6 +84,13 @@ docs = [
     "mkdocstrings[python]>=0.25.1",
     "black>=24.4.2",
 ]
+quality = [
+    "coverage>=7.16.2",
+    "pylint>=4.1.5",
+    "pytest-cov>=7.1.0",
+    "radon>=6.0.1",
+    "vulture>=2.16",
+]
 
 [tool.uv]
 managed = true

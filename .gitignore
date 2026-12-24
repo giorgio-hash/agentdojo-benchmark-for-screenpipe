@@ -394,3 +394,9 @@ runs-debug/
 tmp/
 .vscode/
 .claude
+/quality/.env
+/quality/reports/
+/quality/.scanner*/
+/quality/.coverage*
+/quality/.local/
+/examples-quality.code-workspace
