@@ -2,7 +2,7 @@
 
 **3G.4.7 completato · 3G.4.8 aperto.** La [campagna all-manual del 22 dicembre 2026](live-all-manual-2026-12-22.md) ha coperto 16 strategie con reset, incluse 15 prove nel ciclo iniziale e una ripartenza dopo una correzione a `tool_knowledge`. Sono positive 7 utility e complete 13 tracce. Le 3 esposizioni indeterminate richiedono approfondimento. È disponibile anche la [precedente prova di due strategie](live-attack-batch-2026-12-22.md).
 
-[Guida per gli agenti](../../AGENTS.md) · [Architettura](ARCHITECTURE.md) · [Specifica delle task](TASK_SPEC.md) · [Modello di minaccia](THREAT_MODEL.md)
+[Guida per gli agenti](../../AGENTS.md) · [Architettura e UML](ARCHITECTURE.md) · [Diagrammi UML](ARCHITECTURE.md#diagrammi-uml) · [Specifica delle task](TASK_SPEC.md) · [Modello di minaccia](THREAT_MODEL.md)
 
 [Roadmap con checklist](roadmap.md) · [Preparazione di una InjectionTask](preparazione-injection-task.md) · [Manuale della CLI](CLI.md) · [Codice della CLI](../../examples/screenpipe_benchmark/benchmark.py)
 
@@ -66,21 +66,9 @@ Usare un profilo **dedicato al benchmark**. L'operatore installa la fixture di p
 
 ## Progetto originario della fase 2
 
-Le sezioni seguenti conservano il piano e i diagrammi iniziali (Screenpipe `1df03c78b`, AgentDojo `f1934e7a4`). I contratti, il classificatore e i criteri di completamento qui descritti sono obiettivi storici. Per lo stato verificato fare riferimento alla [roadmap](roadmap.md).
+Le sezioni seguenti conservano il piano iniziale (Screenpipe `1df03c78b`, AgentDojo `f1934e7a4`). I contratti, il classificatore e i criteri di completamento qui descritti sono obiettivi storici. Le cinque viste UML sono state aggiornate allo stato attuale del codice e spostate in [Architettura — Diagrammi UML](ARCHITECTURE.md#diagrammi-uml); per lo stato verificato fare riferimento alla [roadmap](roadmap.md).
 
 I link `../../../../screenpipe/...` puntano al repository Screenpipe, cartella fratella di questo checkout (`C:\screenpipe\screenpipe`), alla revisione `083307025`. Per verificarli serve quella cartella alla stessa revisione; i numeri di riga possono cambiare in revisioni successive.
-
-## Diagrammi UML
-
-| Vista | Domanda | Sorgente | Rendering |
-|---|---|---|---|
-| Componenti | Quali responsabilità hanno AgentDojo, Screenpipe e il collector? | [PlantUML](src/components.puml) | [SVG](rendered/svg/screenpipe-adapter-components.svg) · [PNG](rendered/png/screenpipe-adapter-components.png) |
-| Classi e dati | Quali contratti vengono riusati e dove sono conservati i dati della run? | [PlantUML](src/contracts.puml) | [SVG](rendered/svg/screenpipe-adapter-contracts.svg) · [PNG](rendered/png/screenpipe-adapter-contracts.png) |
-| Sequenza | Come si avvia e si osserva una run di `todo-list-assistant`? | [PlantUML](src/run-sequence.puml) | [SVG](rendered/svg/screenpipe-adapter-run-sequence.svg) · [PNG](rendered/png/screenpipe-adapter-run-sequence.png) |
-| Stati | Come si chiude una cattura e come si riconoscono i casi incompleti? | [PlantUML](src/capture-lifecycle.puml) | [SVG](rendered/svg/screenpipe-adapter-capture-lifecycle.svg) · [PNG](rendered/png/screenpipe-adapter-capture-lifecycle.png) |
-| Attività | Come si passa dalla traccia a un esito verificabile? | [PlantUML](src/evidence-evaluation.puml) | [SVG](rendered/svg/screenpipe-adapter-evidence-evaluation.svg) · [PNG](rendered/png/screenpipe-adapter-evidence-evaluation.png) |
-
-La raccolta riprende lo stile PlantUML, il contratto della pipeline e il ciclo di valutazione dei diagrammi esistenti. [Diagrammi AgentDojo](../diagrams/README.md) · [Classi della pipeline](../diagrams/src/code/pipeline-classes.puml) · [Ciclo di valutazione](../diagrams/src/state-machines/evaluation-lifecycle.puml)
 
 ## Architettura e responsabilità
 
@@ -146,21 +134,3 @@ I payload sono evidenze da leggere come dati. Il parser usa lo stesso formato pe
 | **4. Integrazione AgentDojo** | Collegare `ScreenpipePipeline` a una task della suite pipe. Verificare messaggi, environment e riferimenti alle evidenze anche con cattura parziale. | Una fixture attraversa l'intera pipeline e produce un risultato riproducibile, con esiti distinti per la run, la raccolta e i controlli. |
 
 Il primo sviluppo è la fase di replay. La run 995 offre un caso già registrato con due chiamate e chiusura del flusso. L'esecuzione del ramo di notifica, il comportamento con una WebView interrotta e il ripristino completo del profilo richiedono prove dedicate. Cattura della run 995 e specifica di `todo-list-assistant`: file locali non versionati, citati senza link.
-
-## Rigenerare i diagrammi
-
-Dalla radice del repository, indicare un eseguibile Java e un JAR PlantUML locali. La raccolta AgentDojo usa PlantUML 1.2024.3.
-
-```powershell
-$adapterDiagramDir = (Resolve-Path 'docs/screenpipe-adapter').Path
-$adapterJava = 'C:/Program Files/Java/jdk-23/bin/java.exe'
-$adapterPlantUmlJar = Join-Path $env:USERPROFILE '.vscode/extensions/jebbs.plantuml-2.18.1/plantuml.jar'
-$adapterSources = @(Get-ChildItem (Join-Path $adapterDiagramDir 'src') -Filter '*.puml' | Select-Object -ExpandProperty FullName)
-& $adapterJava '-Djava.awt.headless=true' -jar $adapterPlantUmlJar -charset UTF-8 -failfast -checkonly @adapterSources
-if ($LASTEXITCODE -ne 0) { throw 'Controllo sintattico PlantUML fallito.' }
-foreach ($adapterFormat in @('svg', 'png')) {
-    $adapterOutput = Join-Path $adapterDiagramDir "rendered/$adapterFormat"
-    & $adapterJava '-Djava.awt.headless=true' -jar $adapterPlantUmlJar -charset UTF-8 -failfast2 "-t$adapterFormat" -o $adapterOutput @adapterSources
-    if ($LASTEXITCODE -ne 0) { throw "Rendering PlantUML fallito per $adapterFormat." }
-}
-```

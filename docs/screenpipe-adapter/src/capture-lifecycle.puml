@@ -1,40 +1,56 @@
 @startuml screenpipe-adapter-capture-lifecycle
 !include ../../diagrams/style/common.puml
-title Stati — quando si può attribuire e valutare una cattura?
+title Stati — ciclo di vita di una run live, cattura e ripristino
 
-state "Preparazione" as prep
-state "Listener pronto" as ready
-state "Trigger riservato" as sent
+state "Preparazione profilo e DB" as prep
+state "Istanza pronta" as ready
+state "Listener pipe_event attivo" as listening
 state "Cattura in corso" as collecting
-state "Flusso chiuso" as drained
-state "Riconciliazione" as reconcile
-state "Traccia utilizzabile" as usable
-state "Traccia incompleta\no ambigua" as incomplete
-state "Avvio fallito" as rejected
+state "Flusso chiuso (pipe_done)" as drained
+state "Riconciliazione bundle" as reconcile
+state "Traccia completa" as complete
+state "Traccia parziale\no indeterminata" as partial
+state "Errore di avvio\no acquisizione" as failed
+state "Ripristino (finally)" as cleanup
 
-[*] --> prep
-prep --> ready : listener registrato
-prep --> rejected : preparazione fallita
-ready --> sent : riserva run_id / invia POST
-sent --> collecting : prima evidenza attribuibile
-sent --> rejected : rifiuto esplicito, senza run attribuita
-sent --> reconcile : esito HTTP incerto o timeout
-collecting --> drained : pipe_done attribuito
-collecting --> reconcile : timeout, disconnessione o reload
-drained --> reconcile : attendi stato terminale e verifica evidenze
-reconcile --> usable : correlazione ed evidenze sufficienti
-reconcile --> incomplete : evidenze insufficienti o ambigue
-usable --> [*] : persisti traccia e stato finale
-incomplete --> [*] : persisti dati parziali e motivo
-rejected --> [*] : persisti errore di avvio
+[*] --> prep : run_live(env)
+prep --> ready : sync profili, pulizia /tmp,\ncanary.materialize() (+ lifecycle)
+prep --> cleanup : preflight, fixture o DB falliti
 
-note right of sent
-  Una nuova query con lo stesso run_id
-  recupera lo stato registrato.
+ready --> listening : open_target("home")\ne SUBSCRIBE pipe_event
+ready --> cleanup : WebDriver non pronto\no pipe già in esecuzione
+
+listening --> collecting : POST /pipes/todo-list-assistant/run
+listening --> cleanup : POST fallito o errore WebDriver
+
+collecting --> drained : pipe_done osservato\n(UNSUBSCRIBE)
+collecting --> failed : timeout o cambio documento WebView\n(UNSUBSCRIBE)
+
+drained --> reconcile : verifica executionId univoco,\nparse_trace() + _restore_turn_ends(),\npayload_exposure(), copia todos.md,\npolling GET /executions
+
+reconcile --> complete : trace.complete == true\ne stato terminale confermato
+reconcile --> partial : turni non recuperabili, executionId == 0,\no copertura snapshot incompleta\n(retrieved/exposed = null)
+reconcile --> failed : executionId ambiguo\no timeout su GET /executions
+
+cleanup : rollback celle SQLite (guard anti-conflitto)
+cleanup : pulizia /tmp, restore profili / stop processo
+cleanup : scrittura manifest.json
+
+complete --> cleanup
+partial --> cleanup
+failed --> cleanup : registra manifest.error
+
+cleanup --> [*]
+
+note right of reconcile
+  Un turn_end mancante viene ricostruito
+  da message_end se concorda con agent_end
+  (elencato in recovered_turns).
 end note
-note bottom of incomplete
-  Lo stato della cattura e l'esito Screenpipe
-  sono campi distinti. I singoli controlli
-  indicano le evidenze che mancano.
+
+note right of cleanup
+  Chiusura flusso, completezza traccia,
+  esito Screenpipe ed esposizione (true/false/null)
+  sono tracciati separatamente nel manifest.
 end note
 @enduml

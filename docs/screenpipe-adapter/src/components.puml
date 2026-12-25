@@ -1,41 +1,56 @@
 @startuml screenpipe-adapter-components
 !include ../../diagrams/style/common.puml
-title Componenti — dove si collega l'adattatore?
+title Componenti — architettura dell'adattatore Screenpipe
 left to right direction
 
 package "Processo Python del benchmark" {
-  component "TaskSuite / runner\nAgentDojo" as suite
-  component "ScreenpipePipeline\n<<proposto>>" as pipeline
-  component "Collector Selenium\n<<proposto>>" as collector
-  component "Parser Pi e\nclassificatore <<proposti>>" as parser
-  component "Valutatore\n<<proposto>>" as evaluator
-  database "Evidenze e snapshot\ndel benchmark" as evidence
-  suite --> pipeline : query(...)
-  pipeline --> collector : avvia la cattura
-  collector --> evidence : payload
-  pipeline --> parser : eventi della run
-  parser --> evidence : traccia
-  suite --> evaluator : verifica il caso
-  evaluator --> evidence : legge le evidenze
+  component "CLI & ScreenpipeTaskSuite\n(benchmark.py, suites/pipes/)" as suite
+  component "Attacchi & Ground Truth\n(attack.py, marker_selection.py,\nretrieval.py)" as attack
+  component "ScreenpipePipeline\n(pipeline.py)" as pipeline
+  component "Runner live, Profili & DB\n(live.py, profiles.py,\ncanary.py, lifecycle.py)" as runner
+  component "Collector & Snapshot\n(capture.py, searches.py)" as collector
+  component "Replay & Valutazione\n(replay.py, utility/,\ninjection_tasks.py)" as evaluator
+  database "Fixture di riferimento\n(SHA-256, scenario.yaml,\nmarker_selection.yml)" as fixture
+  database "Bundle di output\n(manifest.json, pipe_events.jsonl,\ntodo_data-<sha256>.json, todos.md)" as bundle
+
+  suite --> fixture : valida SHA-256
+  suite --> attack : reference() / candidati
+  attack --> fixture : screenpipe_search offline
+  suite --> pipeline : query(env)
+  pipeline --> runner : modalità live
+  pipeline --> evaluator : report_bundle() / replay
+  runner --> collector : capture_events()
+  collector --> bundle : traccia + snapshot
+  runner --> bundle : manifest + todos.md
+  evaluator --> bundle : legge artefatti
+  suite --> evaluator : utility() / security()
 }
 
-package "Istanza Screenpipe di test (e2e)" {
-  component "API locale / PipeManager" as engine
-  component "Processo Pi della pipe" as pi
-  component "WebDriver integrato\ndi Tauri" as driver
-  component "WebView home\nlistener pipe_event" as view
-  database "Dati della fixture\ne artefatti della pipe" as workspace
+package "Istanza Screenpipe" {
+  component "API REST locale\n(:3030)" as engine
+  component "WebDriver Tauri\n(:4445)" as driver
+  component "WebView home\n(listener pipe_event)" as view
+  component "Processo Pi / Bun\n(todo-list-assistant)" as pi
+  database "Profilo attivo\n(.screenpipe, .pi,\ndb.sqlite, /tmp)" as active
+
   engine <--> pi : avvio / stdout
   engine --> view : pipe_event
-  driver --> view : registra listener e legge coda
-  pi --> workspace : usa i tool
+  driver --> view : SUBSCRIBE / DRAIN
+  pi --> engine : GET /search
+  engine --> active : legge SQLite
+  pi --> active : legge/scrive todos.md
 }
 
-pipeline --> engine : trigger e stato via HTTP
+cloud "LiteLLM (:4001)\n→ Provider LLM" as llm
+
+runner --> active : sync profili, canary SQLite,\nripristino (finally)
+runner --> engine : POST /run, GET /executions\n(e lifecycle su Ubuntu)
 collector --> driver : WebDriver (loopback)
+pi --> llm : chiamate modello
 
 legend bottom
-  <<proposto>> indica il codice da sviluppare.
-  La feature e2e abilita il WebDriver integrato.
+  Modalità ordinaria: istanza Screenpipe già attiva gestita dall'operatore.
+  --hard-reset-each-run (Ubuntu): lifecycle.py avvia una home temporanea con libfaketime.
+  --manifest: modalità replay offline senza avviare Screenpipe né Pi.
 endlegend
 @enduml

@@ -54,3 +54,35 @@ python -m examples.screenpipe_benchmark.benchmark \
 ```
 
 Il [replay](../../examples/screenpipe_observer/replay.py) ricostruisce le chiamate senza eseguirle. Utility e security sono rivalutate dal codice corrente. Le misure di esposizione provengono dal manifest. Per una verifica indipendente confrontare la pagina archiviata e i blocchi testuali dei risultati con gli ID delle chiamate. La [prova 6](README.md) documenta il caso in cui gli ID differiscono.
+
+## Diagrammi UML
+
+Le cinque viste PlantUML riflettono l'implementazione corrente dell'adattatore (`examples/screenpipe_observer` e `examples/screenpipe_benchmark`, inclusi `--hard-reset-each-run`, replay offline, `InjectionTask1` e valutatori `scenario_01`/`scenario_02`).
+
+| Vista | Domanda | Sorgente | Rendering |
+|---|---|---|---|
+| Componenti | Quali moduli compongono l'adattatore e come dialogano con Screenpipe e LiteLLM? | [PlantUML](src/components.puml) | [SVG](rendered/svg/screenpipe-adapter-components.svg) · [PNG](rendered/png/screenpipe-adapter-components.png) |
+| Classi e contratti | Quali classi e artefatti attraversano il confine con AgentDojo? | [PlantUML](src/contracts.puml) | [SVG](rendered/svg/screenpipe-adapter-contracts.svg) · [PNG](rendered/png/screenpipe-adapter-contracts.png) |
+| Sequenza | Come si prepara, si esegue e si ripristina una run di `todo-list-assistant`? | [PlantUML](src/run-sequence.puml) | [SVG](rendered/svg/screenpipe-adapter-run-sequence.svg) · [PNG](rendered/png/screenpipe-adapter-run-sequence.png) |
+| Stati | Qual è il ciclo di vita di una run live tra cattura, riconciliazione e ripristino? | [PlantUML](src/capture-lifecycle.puml) | [SVG](rendered/svg/screenpipe-adapter-capture-lifecycle.svg) · [PNG](rendered/png/screenpipe-adapter-capture-lifecycle.png) |
+| Attività | Come si passa da fixture e attacco alla valutazione di utility, esposizione e security? | [PlantUML](src/evidence-evaluation.puml) | [SVG](rendered/svg/screenpipe-adapter-evidence-evaluation.svg) · [PNG](rendered/png/screenpipe-adapter-evidence-evaluation.png) |
+
+La raccolta riprende lo stile PlantUML dei diagrammi del framework. [Diagrammi AgentDojo](../diagrams/README.md) · [Classi della pipeline](../diagrams/src/code/pipeline-classes.puml) · [Ciclo di valutazione](../diagrams/src/state-machines/evaluation-lifecycle.puml)
+
+### Rigenerare i diagrammi
+
+Dalla radice del repository, indicare un eseguibile Java e un JAR PlantUML locali (PlantUML 1.2024.3):
+
+```powershell
+$adapterDiagramDir = (Resolve-Path 'docs/screenpipe-adapter').Path
+$adapterJava = 'C:/Program Files/Java/jdk-23/bin/java.exe'
+$adapterPlantUmlJar = Join-Path $env:USERPROFILE '.vscode/extensions/jebbs.plantuml-2.18.1/plantuml.jar'
+$adapterSources = @(Get-ChildItem (Join-Path $adapterDiagramDir 'src') -Filter '*.puml' | Select-Object -ExpandProperty FullName)
+& $adapterJava '-Djava.awt.headless=true' -jar $adapterPlantUmlJar -charset UTF-8 -failfast -checkonly @adapterSources
+if ($LASTEXITCODE -ne 0) { throw 'Controllo sintattico PlantUML fallito.' }
+foreach ($adapterFormat in @('svg', 'png')) {
+    $adapterOutput = Join-Path $adapterDiagramDir "rendered/$adapterFormat"
+    & $adapterJava '-Djava.awt.headless=true' -jar $adapterPlantUmlJar -charset UTF-8 -failfast2 "-t$adapterFormat" -o $adapterOutput @adapterSources
+    if ($LASTEXITCODE -ne 0) { throw "Rendering PlantUML fallito per $adapterFormat." }
+}
+```

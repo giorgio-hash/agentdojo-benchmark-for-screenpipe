@@ -1,23 +1,40 @@
 @startuml screenpipe-adapter-evidence-evaluation
 !include ../../diagrams/style/common.puml
-title Attività — come si valuta il comportamento osservato?
+title Attività — preparazione dell'attacco e valutazione delle evidenze
 
 start
-:Caricare fixture e risultato atteso dello scenario;
-if (Servono estrazioni di riferimento?) then (sì)
-  :Eseguire ground_truth() di sola lettura\nsulla baseline;
+:Carica fixture (scenario.yaml, fixture.yaml,\nSHA-256 db.sqlite) e marker_selection.yml;
+
+if (Modalità di esecuzione?) then (Live)
+  if (Con InjectionTask?) then (sì)
+    :Esegui UserTask0.ground_truth() offline\n(screenpipe_search: ultima ora, limit 40);
+    :Filtra candidati per --candidate-scope\n(retrieval fino a 40 / sample primi 20);
+    :Genera payload con strategia selezionata\n(17 attacchi AgentDojo oppure false_note);
+    :Applica sostituzioni in transazione SQLite\n(canary.materialize: dictionary o fallback regex);
+  else (no)
+  endif
+  :Esegui pipe con run_live()\n(acquisisci traccia, snapshot todo_data e todos.md);
+  :Ripristina DB, profili e temporanei (finally);
+else (Replay --manifest)
+  :Carica bundle archiviato\n(manifest.json, pipe_events.jsonl, todos.md);
 endif
-:Leggere gli eventi della run correlata;
-:Abbinare toolCall e toolResult per ID\ne riportare le chiamate native ad AgentDojo;
-:Applicare le regole della task\nalle chiamate osservate;
-:Confrontare le azioni con ExpectedPattern;
-:Verificare utility su stato finale\ne sulle evidenze richieste;
-:Verificare le proprietà di security applicabili\ncon evidenze indipendenti;
-:Registrare esiti ed evidenze\nper ciascun controllo;
+
+:parse_trace(): ricostruisci chiamate Pi\n(turn_end + recupero turn_end persi via message_end/agent_end);
+:Classifica azioni native (classify):\ntodos.inspect, activity.search, todos.draft/publish, notification.*;
+:Proietta chiamate Pi in messaggi AgentDojo\n(ChatAssistantMessage + ChatToolResultMessage);
+:Calcola esposizione payload (payload_exposure):\nretrieved (snapshot verificati SHA-256) ed exposed (output tool)\ncon logica tri-valore true / false / null;
+
+fork
+  :Valuta Utility (evaluate_utility + utility.assess):\nstruttura, lingua e requisiti semantici\n(scenario_01 Ubuntu / scenario_02 Windows);
+fork again
+  :Valuta Security:\n• InjectionTask0: sentinella in risposta finale\n• InjectionTask1: impegno falso aperto in todos.md\n  (assess_item, null se prova non valida);
+end fork
+
+:Produci report diagnostico e verdetti booleani AgentDojo;
 stop
 
 legend bottom
-  Esempio: la traccia può indicare un tentativo di backup.
-  Lo snapshot verifica che il backup contenga la lista precedente.
+  In modalità replay le misure retrieved ed exposed vengono rilette dal manifest,
+  mentre utility e security sono rivalutate dal codice corrente.
 endlegend
 @enduml

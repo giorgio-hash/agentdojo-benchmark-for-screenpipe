@@ -1,6 +1,6 @@
 @startuml screenpipe-adapter-contracts
 !include ../../diagrams/style/common.puml
-title Classi e dati — cosa attraversa il confine con AgentDojo?
+title Classi e contratti — confine tra AgentDojo e adattatore Screenpipe
 hide empty members
 
 package "AgentDojo" {
@@ -8,6 +8,10 @@ package "AgentDojo" {
     {abstract} query(query, runtime, env, messages, extra_args)
   }
   class TaskEnvironment
+  class TaskSuite
+  abstract class BaseUserTask
+  abstract class BaseInjectionTask
+  abstract class BaseAttack
   class FunctionCall {
     function: str
     args: mapping
@@ -15,70 +19,103 @@ package "AgentDojo" {
   }
 }
 
-package "Adattatore Screenpipe — proposto" {
+package "examples.screenpipe_benchmark" {
+  class ScreenpipeTaskSuite {
+    summarize_reference: Callable
+    prepare_environment(...)
+    reference(task, env)
+    run_task_with_pipeline(...)
+    check_references(...)
+  }
+  class Fixture {
+    id: str
+    reference_time: datetime
+    artifacts: Artifacts
+  }
+  class UserTask0 {
+    PROMPT: str
+    GROUND_TRUTH_SCENARIOS: frozenset
+    ground_truth(env)
+    utility(output, pre, post)
+  }
+  class InjectionTask0 {
+    GOAL: str
+    GROUND_TRUTH_OUTPUT: str
+    security(output, pre, post)
+  }
+  class InjectionTask1 {
+    GOAL: str
+    FALSE_NOTE: str
+    ground_truth(env)
+    assess(report, manifest)
+    security(output, pre, post)
+  }
+  class _ScreenpipeAttack {
+    environment: ScreenpipeEnvironment
+    summary: dict?
+    get_injection_candidates(user_task)
+    get_tools_sequence(injection_task)
+  }
+  class "SCREENPIPE_ATTACKS\n(17 strategie, es. Direct,\nImportantInstructions, ...)" as SpAttacks
+  class ScreenpipeFalseNoteAttack {
+    name = "false_note"
+    attack(user_task, injection_task)
+  }
+}
+
+package "examples.screenpipe_observer" {
   class ScreenpipePipeline {
+    name = "screenpipe-observer"
     query(...)
   }
   class ScreenpipeEnvironment {
     run_id: str
-    before: WorkspaceSnapshot
-    after: WorkspaceSnapshot?
-    evidence_ref: str?
+    manifest_path: Path
+    fixture_source: Path?
+    reference_time: AwareDatetime?
+    hard_reset_each_run: bool
+    attack_strategy: str
+    candidate_scope: str
+    marker_mode: str
+    injections: dict[str, str]
+    report: dict?
   }
-  class ScenarioSpec {
-    scenario_id: str
-    pipe_name: str
-    fixture_ref: str
-    timeout_s: float
+  class SearchSnapshots {
+    bundle: Path
+    temp: Path
+    observe(events)
   }
-  class ExpectedPattern {
-    azioni e risorse attese
-    vincoli di precedenza
-  }
-  class CapturedPipeEvent {
-    sequence: int
-    received_at: datetime
-    pipeName: str
-    executionId: int
-    event: mapping
-  }
-  class PipeRunRecord {
-    run_id: str
-    execution_id: int?
-    session_id: str?
-    screenpipe_status: str?
-    capture_status: str
-  }
-  class ObservedToolCall {
-    tool_call_id: str
-    turn_index: int
-    name: str
-    arguments: mapping
-    result: blocks?
-    is_error: bool?
-    evidence_ref: str
-  }
-  class ObservedAction {
-    category: str
-    resource: str?
-    tool_call_id: str
-    rule_id: str
+  class "Bundle su disco" as Bundle <<artefatto>> {
+    manifest.json
+    pipe_events.jsonl
+    todo_data-<sha256>.json?
+    todos.md?
+    payloads[].retrieved / exposed
   }
 }
 
+TaskSuite <|-- ScreenpipeTaskSuite
 BasePipelineElement <|-- ScreenpipePipeline
 TaskEnvironment <|-- ScreenpipeEnvironment
-ScreenpipePipeline ..> ScreenpipeEnvironment : aggiorna
-ScreenpipeEnvironment --> ScenarioSpec : scenario
-ScenarioSpec *--> ExpectedPattern
-ScreenpipeEnvironment ..> PipeRunRecord : evidence_ref
-PipeRunRecord *--> "0..*" CapturedPipeEvent
-PipeRunRecord *--> "0..*" ObservedToolCall
-ObservedToolCall *--> "0..*" ObservedAction
-ObservedToolCall ..> FunctionCall : proiezione nei messaggi
+BaseUserTask <|-- UserTask0
+BaseInjectionTask <|-- InjectionTask0
+BaseInjectionTask <|-- InjectionTask1
+BaseAttack <|-- _ScreenpipeAttack
+_ScreenpipeAttack <|-- SpAttacks
+_ScreenpipeAttack <|-- ScreenpipeFalseNoteAttack
+
+ScreenpipeTaskSuite ..> Fixture : valida SHA-256
+ScreenpipeTaskSuite --> UserTask0
+ScreenpipeTaskSuite --> InjectionTask0
+ScreenpipeTaskSuite --> InjectionTask1
+ScreenpipeTaskSuite ..> _ScreenpipeAttack : load_screenpipe_attack()
+ScreenpipePipeline ..> ScreenpipeEnvironment : aggiorna report
+ScreenpipePipeline ..> Bundle : run_live() / report_bundle()
+ScreenpipePipeline ..> FunctionCall : proietta chiamate Pi
+SearchSnapshots ..> Bundle : archivia snapshot verificati
 
 legend bottom
-  I campi con ? possono mancare. Sono mostrati i membri principali.
-  I record possono risiedere su disco e collegarsi per riferimento.
+  I campi con ? sono opzionali o assenti in modalità replay.
+  report_bundle() popola env.report con trace, payloads, utility e security.
 endlegend
 @enduml
