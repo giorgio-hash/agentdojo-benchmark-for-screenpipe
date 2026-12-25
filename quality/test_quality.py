@@ -6,7 +6,18 @@ from unittest.mock import Mock
 
 import pytest
 import run_quality
+import server
 from metrics import convert
+
+
+@pytest.mark.parametrize(("limit", "calls"), [(65530, 2), (524288, 1)])
+def test_map_limit(monkeypatch: pytest.MonkeyPatch, limit: int, calls: int) -> None:
+    run = Mock(return_value=Mock(returncode=0, stdout=str(limit).encode()))
+    monkeypatch.setattr(server, "os", Mock(name="windows"))
+    server.os.name = "nt"
+    monkeypatch.setattr(server.subprocess, "run", run)
+    server.ensure_map_limit()
+    assert run.call_count == calls
 
 
 def test_scope(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

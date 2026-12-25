@@ -1,6 +1,7 @@
 """Provision the dedicated local SonarQube instance and query its gate."""
 
 import argparse
+import os
 import secrets
 import subprocess
 import time
@@ -15,9 +16,20 @@ URL = "http://127.0.0.1:9000"
 PROJECT = "agentdojo-examples"
 
 
+def ensure_map_limit() -> None:
+    """Raise the Docker Desktop WSL map limit only when it is below the required minimum."""
+    if os.name != "nt":
+        return
+    wsl = ["wsl.exe", "-d", "docker-desktop", "-u", "root", "--"]
+    result = subprocess.run([*wsl, "cat", "/proc/sys/vm/max_map_count"], capture_output=True)
+    if result.returncode == 0 and int(result.stdout.strip()) < 262144:
+        subprocess.run([*wsl, "sysctl", "-w", "vm.max_map_count=524288"], check=True)
+
+
 def configure(refresh_scope: bool = False) -> None:
     if not ENV.exists():
         ENV.write_text(f"DB_PASSWORD={secrets.token_urlsafe(32)}\n", encoding="utf-8")
+    ensure_map_limit()
     subprocess.run([*COMPOSE, "up", "-d", "sonar"], check=True)
     env = dotenv_values(ENV)
     client = requests.Session()
