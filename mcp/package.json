@@ -1,0 +1,7 @@
+{
+  "name": "agentdojo-local-mcp",
+  "private": true,
+  "dependencies": {
+    "@democratize-technology/vikunja-mcp": "0.2.0"
+  }
+}

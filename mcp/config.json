@@ -1,0 +1,8 @@
+{
+  "vikunja": {"url": "http://127.0.0.1:3456/api/v1"},
+  "sonarqube": {
+    "url": "http://sonar:9000",
+    "network": "agentdojo-quality_default",
+    "image": "sonarsource/sonarqube-mcp@sha256:1268cc67f0f435c15499906dc912f3af740727f0c29661ec561bbff202d3e9c0"
+  }
+}
