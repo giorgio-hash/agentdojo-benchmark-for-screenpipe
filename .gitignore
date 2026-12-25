@@ -400,3 +400,6 @@ tmp/
 /quality/.coverage*
 /quality/.local/
 /examples-quality.code-workspace
+/.codex/config.toml
+/.agents/mcp_config.json
+/opencode.jsonc
